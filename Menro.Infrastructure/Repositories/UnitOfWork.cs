@@ -18,6 +18,7 @@ namespace Menro.Infrastructure.Repositories
         private IFoodRepository _food;
         private ICustomFoodCategoryRepository _foodCategory;
         private IRestaurantRepository _restaurant;
+        private IRestaurantThemeRepository _restaurantTheme;
         private IRestaurantTableRepository _restaurantTable;
         private IRestaurantCategoryRepository _restaurantCategory;
         private IAdPricingSettingRepository _adPricingSetting;
@@ -56,6 +57,7 @@ namespace Menro.Infrastructure.Repositories
         public IFoodRepository Food => _food ??= new FoodRepository(_context);
         public ICustomFoodCategoryRepository FoodCategory => _foodCategory ??= new CustomFoodCategoryRepository(_context, _cache);
         public IRestaurantRepository Restaurant => _restaurant ??= new RestaurantRepository(_context, _cache);
+        public IRestaurantThemeRepository RestaurantTheme => _restaurantTheme ??= new RestaurantThemeRepository(_context);
         public IRestaurantTableRepository RestaurantTable => _restaurantTable ??= new RestaurantTableRepository(_context);
         public IRestaurantCategoryRepository RestaurantCategory => _restaurantCategory ??= new RestaurantCategoryRepository(_context);
         public IAdPricingSettingRepository AdPricingSetting => _adPricingSetting ??= new AdPricingSettingRepository(_context);

@@ -1,10 +1,9 @@
-﻿using System.ComponentModel.DataAnnotations;
-
+using System.ComponentModel.DataAnnotations;
 namespace Menro.Application.Features.Restaurants.DTOs
 {
     public class SaveThemeDto
     {
-        [Required]
-        public string ThemeId { get; set; } = string.Empty;
+        [Range(1, int.MaxValue, ErrorMessage = "قالب انتخاب‌شده معتبر نیست.")]
+        public int ThemeId { get; set; }
     }
 }

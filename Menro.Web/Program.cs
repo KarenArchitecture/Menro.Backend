@@ -275,6 +275,7 @@ builder.Services.AddScoped<IDataSeeder, IconSeeder>();
 builder.Services.AddScoped<IDataSeeder, GlobalFoodCategorySeeder>();
 
 builder.Services.AddScoped<IDataSeeder, SiteLinkSeeder>();
+builder.Services.AddScoped<IDataSeeder, ThemeSeeder>();
 
 /* ============================================================
    DEMO SEEDERS
