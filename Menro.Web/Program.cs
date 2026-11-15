@@ -300,6 +300,7 @@ builder.Services.AddScoped<IDataSeeder, DemoOrderSeeder>();
 
 builder.Services.AddScoped<IDataSeeder, DemoBlogSeeder>();
 
+
 #endregion
 
 #region API

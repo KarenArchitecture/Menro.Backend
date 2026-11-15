@@ -27,7 +27,7 @@ namespace Menro.Application.Features.Restaurants.Services.Implementations
             _restaurantBannerService = restaurantBannerService;
         }
 
-        public async Task<string?> GetThemeIdAsync(string userId)
+        public async Task<int?> GetThemeIdAsync(string userId)
         {
             var restaurant = await _uow.Restaurant.GetByOwnerUserIdAsync(userId);
             return restaurant?.ThemeId;
@@ -42,7 +42,7 @@ namespace Menro.Application.Features.Restaurants.Services.Implementations
             if (restaurant == null)
                 return Result.Failure("رستوران یافت نشد.", ErrorCode.NotFound);
 
-            restaurant.ThemeId = themeId;
+            //restaurant.ThemeId = themeId;
             await _uow.SaveChangesAsync();
 
             // بنر کش می‌شود (مثل RestaurantRatingService)؛ بدون این، تم جدید تا انقضای کش دیده نمی‌شود

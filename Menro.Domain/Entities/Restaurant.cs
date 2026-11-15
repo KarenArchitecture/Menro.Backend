@@ -104,9 +104,13 @@ namespace Menro.Domain.Entities
         // Ratings
         public ICollection<RestaurantRating> Ratings { get; set; } = new List<RestaurantRating>();
 
-        // Restaurant Theme
-        [MaxLength(50)]
-        public string? ThemeId { get; set; }
+        // Themes
+        public int? ThemeId { get; set; }
+        public RestaurantTheme? Theme { get; set; }
+        // Font
+        public int? FontId { get; set; }
+        public RestaurantFont? Font { get; set; }
+
         [NotMapped]
         public double AverageRating => Ratings.Any() ? Ratings.Average(r => r.Score) : 0;
         [NotMapped]

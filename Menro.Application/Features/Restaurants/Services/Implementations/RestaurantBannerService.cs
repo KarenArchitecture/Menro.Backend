@@ -50,7 +50,6 @@ namespace Menro.Application.Features.Restaurants.Services.Implementations
                     : 0.0,
                 VotersCount = restaurant.Ratings?.Count ?? 0,
                 TableCount = restaurant.Tables.Count,
-                ThemeId = restaurant.ThemeId
             };
 
             _cache.Set(cacheKey, dto, CacheDuration);

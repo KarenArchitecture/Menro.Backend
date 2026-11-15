@@ -82,6 +82,10 @@ namespace Menro.Infrastructure.Data
         // common
         public DbSet<SiteLink> SiteLinks { get; set; }
 
+
+        /* ================= Themes and Fonts ================= */
+        public DbSet<RestaurantTheme> RestaurantThemes { get; set; } = null!;
+        public DbSet<RestaurantFont> Fonts { get; set; } = null!;
         /* ===================== SAVE ===================== */
         public async Task<int> SaveAsync(CancellationToken cancellationToken = default)
             => await base.SaveChangesAsync(cancellationToken);
