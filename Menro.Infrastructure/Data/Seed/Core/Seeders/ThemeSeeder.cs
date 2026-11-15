@@ -1,5 +1,6 @@
 using Menro.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Menro.Infrastructure.Data.Seed;
 using Menro.Infrastructure.Data.Seed.Contracts;
 
 // NOTE: adjust this namespace to the folder where your other non-demo seeders live
