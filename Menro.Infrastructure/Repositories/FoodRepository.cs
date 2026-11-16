@@ -112,6 +112,7 @@ namespace Menro.Infrastructure.Repositories
         //        .Include(f => f.GlobalFoodCategory)
         //            .ThenInclude(gc => gc.Icon)
         //        .Include(f => f.Ratings)
+        //        .Include(f => f.Addons)
         //        .Include(f => f.Variants.Where(v => !v.IsDeleted && v.IsAvailable))
         //        .Include(f => f.Restaurant)
         //        .ToListAsync();
@@ -135,6 +136,7 @@ namespace Menro.Infrastructure.Repositories
                 // لود کردن امتیازها برای محاسبه AverageRating
                 .Include(f => f.Ratings)
                 // لود کردن واریانت‌های موجود و حذف نشده
+                .Include(f => f.Addons)
                 .Include(f => f.Variants.Where(v => !v.IsDeleted && v.IsAvailable))
                 // لود کردن اطلاعات رستوران
                 .Include(f => f.Restaurant)
@@ -213,9 +215,10 @@ namespace Menro.Infrastructure.Repositories
         {
             return await _context.Foods
                 .AsNoTracking()
-                .Where(f => f.Id == foodId && f.IsAvailable && !f.IsDeleted)
+                .Where(f => f.Id == foodId && f.IsAvailable && !f.IsDeleted && f.Restaurant.IsActive && f.Restaurant.Status == RestaurantStatus.Approved)
                 .Include(f => f.GlobalFoodCategory)
                 .Include(f => f.CustomFoodCategory)
+                .Include(f => f.Addons)
                 .Include(f => f.Variants.Where(v => !v.IsDeleted))
                     .ThenInclude(v => v.Addons.Where(a => !a.IsDeleted))
                 .Include(f => f.Ratings)   // <-- add this
@@ -229,6 +232,7 @@ namespace Menro.Infrastructure.Repositories
                     f.RestaurantId == restaurantId &&
                     !f.IsDeleted)
                 .Include(f => f.CustomFoodCategory)
+                .Include(f => f.Addons)
                 .Include(f => f.Variants.Where(v => !v.IsDeleted))
                 .OrderByDescending(f => f.CreatedAt)
                 .ToListAsync();
@@ -265,6 +269,7 @@ namespace Menro.Infrastructure.Repositories
         public async Task<Food> GetFoodAsync(int foodId)
         {
             var food = await _context.Foods
+                .Include(f => f.Addons)
                 .Include(f => f.Variants)
                     .ThenInclude(v => v.Addons)
                 .FirstOrDefaultAsync(f => f.Id == foodId);
@@ -278,6 +283,7 @@ namespace Menro.Infrastructure.Repositories
         {
             var food = await _context.Foods
                 .AsNoTracking()
+                .Include(f => f.Addons)
                 .Include(f => f.Variants.Where(v => !v.IsDeleted))
                     .ThenInclude(v => v.Addons.Where(a => !a.IsDeleted))
                 .FirstOrDefaultAsync(f => f.Id == foodId && !f.IsDeleted);
@@ -303,12 +309,15 @@ namespace Menro.Infrastructure.Repositories
         public async Task RemoveFoodHardAsync(int foodId)
         {
             var food = await _context.Foods
+                .Include(f => f.Addons)
                 .Include(f => f.Variants)
                     .ThenInclude(v => v.Addons)
                 .FirstOrDefaultAsync(f => f.Id == foodId);
 
             if (food == null) return;
 
+            _context.FoodAddons.RemoveRange(food.Addons.Concat(food.Variants.SelectMany(v => v.Addons)));
+            _context.FoodVariants.RemoveRange(food.Variants);
             _context.Foods.Remove(food);
             await _context.SaveChangesAsync();
         }
@@ -316,6 +325,7 @@ namespace Menro.Infrastructure.Repositories
         public async Task<bool> DeleteFoodAsync(int foodId)
         {
             var food = await _context.Foods
+                .Include(f => f.Addons)
                 .Include(f => f.Variants)
                     .ThenInclude(v => v.Addons)
                 .FirstOrDefaultAsync(f => f.Id == foodId);
@@ -324,6 +334,7 @@ namespace Menro.Infrastructure.Repositories
 
             food.IsDeleted = true;
             food.IsAvailable = false;
+            foreach (var addon in food.Addons) addon.IsDeleted = true;
 
             foreach (var v in food.Variants)
             {

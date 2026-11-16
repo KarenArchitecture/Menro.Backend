@@ -21,6 +21,7 @@ namespace Menro.Application.Features.Foods.Mappers
                 FoodCategoryId = food.CustomFoodCategoryId ?? food.GlobalFoodCategoryId,
 
                 HasVariants = food.Variants?.Any() == true,
+                Addons = food.Addons.Select(a => new FoodAddonDetailsDto { Id = a.Id, Name = a.Name, ExtraPrice = a.ExtraPrice }).ToList(),
 
                 Variants = (food.Variants ?? Enumerable.Empty<FoodVariant>())
                     .Select(v => new FoodVariantDetailsDto

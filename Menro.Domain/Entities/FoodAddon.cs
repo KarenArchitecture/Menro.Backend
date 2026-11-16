@@ -16,7 +16,9 @@ namespace Menro.Domain.Entities
         public bool IsDeleted { get; set; } = false;
 
         // FK
-        public int FoodVariantId { get; set; }
-        public FoodVariant FoodVariant { get; set; } = null!;
+        public int? FoodId { get; set; }
+        public Food? Food { get; set; }
+        public int? FoodVariantId { get; set; }
+        public FoodVariant? FoodVariant { get; set; }
     }
 }

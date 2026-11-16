@@ -4,6 +4,7 @@ namespace Menro.Application.Features.Foods.DTOs
 {
     public class CreateFoodDto
     {
+        public List<FoodAddonDto> Addons { get; set; } = new();
         public string Name { get; set; } = string.Empty;
         public string? Ingredients { get; set; }
         public int Price { get; set; }

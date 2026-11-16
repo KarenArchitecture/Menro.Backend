@@ -108,7 +108,7 @@ namespace Menro.Web.Controllers.Food
 
             try
             {
-                var ok = await _foodService.UpdateFoodAsync(dto);
+                var ok = await _foodService.UpdateFoodAsync(dto, await _currentUserService.GetRestaurantIdAsync());
                 if (!ok) return BadRequest(new { message = "خطای ناشناخته‌ای رخ داده" });
                 return Ok(new { success = true });
             }
@@ -133,7 +133,7 @@ namespace Menro.Web.Controllers.Food
         [HttpDelete("{foodId:int}")]
         public async Task<IActionResult> DeleteAsync(int foodId)
         {
-            var success = await _foodService.DeleteFoodAsync(foodId);
+            var success = await _foodService.DeleteFoodAsync(foodId, await _currentUserService.GetRestaurantIdAsync());
             if (!success)
                 return NotFound(new { message = "محصول یافت نشد" });
 

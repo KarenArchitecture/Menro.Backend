@@ -48,7 +48,7 @@ namespace Menro.Infrastructure.Repositories
 
         public async Task<Order?> GetOrderWithDetailsAsync(int orderId, CancellationToken ct = default)
         {
-            return await _context.Orders
+            return await _context.Orders.IgnoreQueryFilters()
                 .AsNoTracking()
                 // Items + Food
                 .Include(o => o.OrderItems)
@@ -65,7 +65,7 @@ namespace Menro.Infrastructure.Repositories
 
         public async Task<Order?> GetPublicOrderDetailsAsync(int orderId, string? requestingUserId, CancellationToken ct = default)
         {
-            var order = await _context.Orders
+            var order = await _context.Orders.IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(o => o.Id == orderId)
                 .Include(o => o.Restaurant)
@@ -196,7 +196,7 @@ namespace Menro.Infrastructure.Repositories
 
         public async Task<Order?> GetOrderDetailsAsync(int restaurantId, int orderId, CancellationToken ct = default)
         {
-            return await _context.Orders
+            return await _context.Orders.IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(o => o.RestaurantId == restaurantId && o.Id == orderId)
                 .Include(o => o.OrderItems)
@@ -453,7 +453,7 @@ namespace Menro.Infrastructure.Repositories
 
         public async Task<List<Order>> GetUserOrdersAsync(string userId, CancellationToken ct = default)
         {
-            return await _context.Orders
+            return await _context.Orders.IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(o => o.UserId == userId && o.Status == OrderStatus.Completed)
                 .Include(o => o.Restaurant)

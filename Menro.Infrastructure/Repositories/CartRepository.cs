@@ -16,7 +16,7 @@ namespace Menro.Infrastructure.Repositories
 
         public async Task<Cart?> GetActiveCartAsync(string? userId, string? guestToken, CancellationToken ct = default)
         {
-            IQueryable<Cart> query = _context.Carts
+            IQueryable<Cart> query = _context.Carts.IgnoreQueryFilters()
                 .Include(c => c.Restaurant)
                 .Include(c => c.Items)
                     .ThenInclude(i => i.Extras)

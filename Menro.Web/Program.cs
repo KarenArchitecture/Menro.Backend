@@ -285,9 +285,9 @@ builder.Services.AddScoped<IDataSeeder, DemoRestaurantSeeder>();
 
 builder.Services.AddScoped<IDataSeeder, DemoRestaurantAdSeeder>();
 
-builder.Services.AddScoped<IDataSeeder, DemoVariantSeeder>();
+// Demo variants must not modify restaurant-owned products during startup.
 
-builder.Services.AddScoped<IDataSeeder, FoodDefaultVariantSeeder>();
+// Foods without variants are valid products; never backfill synthetic variants.
 
 builder.Services.AddScoped<IDataSeeder, DemoDiscountSeeder>();
 

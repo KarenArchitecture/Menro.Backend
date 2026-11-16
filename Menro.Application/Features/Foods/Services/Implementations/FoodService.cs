@@ -25,11 +25,28 @@ namespace Menro.Application.Features.Foods.Services.Implementations
         }
         #endregion
 
+        private static void ValidateInput(string name, int price, bool hasVariants, List<FoodVariantDto>? variants, List<FoodAddonDto> addons)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || price < 0)
+                throw new InvalidOperationException("نام یا قیمت غذا معتبر نیست.");
+            if (hasVariants && (variants == null || variants.Count == 0 || variants.Count(v => v.IsDefault) != 1 || addons.Count != 0))
+                throw new InvalidOperationException("انواع غذا و نوع پیش‌فرض را مشخص کنید؛ مخلفات باید برای هر نوع تعریف شوند.");
+            if (!hasVariants && variants?.Count > 0) throw new InvalidOperationException("برای غذای ساده نباید نوع ارسال شود.");
+            if (variants != null && variants.Any(v => string.IsNullOrWhiteSpace(v.Name) || v.Name.Length > 50 || v.Price < 0))
+                throw new InvalidOperationException("نام یا قیمت نوع غذا معتبر نیست.");
+            var allAddons = addons.Concat(variants?.SelectMany(v => v.Addons ?? new()) ?? Enumerable.Empty<FoodAddonDto>());
+            if (allAddons.Any(a => string.IsNullOrWhiteSpace(a.Name) || a.Name.Length > 100 || a.ExtraPrice < 0))
+                throw new InvalidOperationException("نام یا قیمت مخلفات معتبر نیست.");
+        }
+
         public async Task<bool> AddFoodAsync(CreateFoodDto dto, int restaurantId)
         {
             if (dto is null) throw new ArgumentNullException(nameof(dto));
 
-            int? gCat = _cCategoryRepository.GetByIdAsync(dto.FoodCategoryId).Result.GlobalCategoryId;
+            var category = await _cCategoryRepository.GetByIdAsync(dto.FoodCategoryId);
+            if (category == null || category.RestaurantId != restaurantId) throw new InvalidOperationException("دسته‌بندی معتبر نیست.");
+            ValidateInput(dto.Name, dto.Price, dto.HasVariants, dto.Variants, dto.Addons);
+            int? gCat = category.GlobalCategoryId;
 
             var food = new Food
             {
@@ -42,6 +59,7 @@ namespace Menro.Application.Features.Foods.Services.Implementations
                 RestaurantId = restaurantId,
                 IsAvailable = true,
 
+                Addons = dto.HasVariants ? new List<FoodAddon>() : dto.Addons.Select(a => new FoodAddon { Name = a.Name.Trim(), ExtraPrice = a.ExtraPrice }).ToList(),
                 Variants = dto.HasVariants
                     ? dto.Variants!.Select(v => new FoodVariant
                     {
@@ -113,7 +131,7 @@ namespace Menro.Application.Features.Foods.Services.Implementations
         public async Task<FoodDetailsDto?> GetFoodDetailsAsync(int foodId, int restaurantId)
         {
             var food = await _repository.GetFoodForAdminAsync(foodId);
-            if (food == null) return null;
+            if (food == null || food.RestaurantId != restaurantId) return null;
 
             var dto = new FoodDetailsDto
             {
@@ -126,6 +144,7 @@ namespace Menro.Application.Features.Foods.Services.Implementations
                     ? null
                     : _mediaStorage.GetUrl(MediaCategory.RestaurantFoodImage, food.ImageUrl, food.Id.ToString(), MediaVariant.Resized),
                 FoodCategoryId = food.CustomFoodCategoryId!.Value,
+                Addons = food.Addons.Select(a => new FoodAddonDetailsDto { Id = a.Id, Name = a.Name, ExtraPrice = a.ExtraPrice }).ToList(),
                 HasVariants = food.Variants.Any(),
                 Variants = (food.Variants ?? Enumerable.Empty<FoodVariant>())
                     .Select(v => new FoodVariantDetailsDto
@@ -149,7 +168,7 @@ namespace Menro.Application.Features.Foods.Services.Implementations
             return dto;
         }
 
-        public async Task<bool> UpdateFoodAsync(UpdateFoodDto dto)
+        public async Task<bool> UpdateFoodAsync(UpdateFoodDto dto, int restaurantId)
         {
             if (dto is null)
                 throw new ArgumentNullException(nameof(dto));
@@ -158,6 +177,7 @@ namespace Menro.Application.Features.Foods.Services.Implementations
             if (food == null)
                 throw new KeyNotFoundException("غذا یافت نشد.");
 
+            if (food.RestaurantId != restaurantId) throw new InvalidOperationException("غذا متعلق به این رستوران نیست.");
             food.Name = dto.Name.Trim();
             food.Ingredients = string.IsNullOrWhiteSpace(dto.Ingredients)
                 ? null
@@ -185,6 +205,10 @@ namespace Menro.Application.Features.Foods.Services.Implementations
             }
             // else: نه ImageFile اومده نه RemoveImage - عکس فعلی دست‌نخورده می‌مونه
 
+            var category = await _cCategoryRepository.GetByIdAsync(dto.FoodCategoryId);
+            if (category == null || category.RestaurantId != restaurantId) throw new InvalidOperationException("دسته‌بندی معتبر نیست.");
+            ValidateInput(dto.Name, dto.Price, dto.HasVariants, dto.Variants, dto.Addons);
+            food.GlobalFoodCategoryId = category.GlobalCategoryId;
             food.CustomFoodCategoryId = dto.FoodCategoryId;
             food.Price = dto.HasVariants ? 0 : dto.Price;
 
@@ -193,6 +217,16 @@ namespace Menro.Application.Features.Foods.Services.Implementations
             // -----------------------------
             if (!dto.HasVariants)
             {
+                if (dto.ReplaceAddons || dto.Addons.Count > 0)
+                    foreach (var addon in food.Addons) addon.IsDeleted = !dto.Addons.Any(a => a.Id == addon.Id);
+                foreach (var input in dto.Addons)
+                {
+                    var addon = food.Addons.FirstOrDefault(a => a.Id == input.Id);
+                    if (input.Id.HasValue && addon == null)
+                        throw new InvalidOperationException("مخلفات متعلق به این غذا نیست.");
+                    if (addon == null) { addon = new FoodAddon(); food.Addons.Add(addon); }
+                    addon.Name = input.Name.Trim(); addon.ExtraPrice = input.ExtraPrice; addon.IsDeleted = false;
+                }
                 foreach (var v in food.Variants)
                 {
                     v.IsDeleted = true;
@@ -202,6 +236,8 @@ namespace Menro.Application.Features.Foods.Services.Implementations
                 }
                 return await _repository.UpdateFoodAsync(food);
             }
+
+            foreach (var addon in food.Addons) addon.IsDeleted = true;
 
             if (dto.Variants is null || !dto.Variants.Any())
                 throw new Exception("حداقل یک نوع غذا باید مشخص شود.");
@@ -227,6 +263,7 @@ namespace Menro.Application.Features.Foods.Services.Implementations
             {
                 var existing = food.Variants.FirstOrDefault(v => v.Id == vDto.Id);
 
+                if (vDto.Id.HasValue && existing == null) throw new InvalidOperationException("نوع متعلق به این غذا نیست.");
                 if (existing == null)
                 {
                     var newVariant = new FoodVariant
@@ -275,6 +312,7 @@ namespace Menro.Application.Features.Foods.Services.Implementations
                     {
                         var existingAddon = existing.Addons.FirstOrDefault(a => a.Id == aDto.Id);
 
+                        if (aDto.Id.HasValue && existingAddon == null) throw new InvalidOperationException("مخلفات متعلق به این نوع نیست.");
                         if (existingAddon == null)
                         {
                             existing.Addons.Add(new FoodAddon
@@ -307,8 +345,10 @@ namespace Menro.Application.Features.Foods.Services.Implementations
             return await _repository.UpdateFoodAsync(food);
         }
 
-        public async Task<bool> DeleteFoodAsync(int foodId)
+        public async Task<bool> DeleteFoodAsync(int foodId, int restaurantId)
         {
+            var food = await _repository.GetFoodAsync(foodId);
+            if (food.RestaurantId != restaurantId) return false;
             return await _repository.DeleteFoodAsync(foodId);
         }
     }
