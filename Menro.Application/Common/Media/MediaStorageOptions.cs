@@ -1,9 +1,11 @@
-﻿// Menro.Application/Common/Media/MediaStorageOptions.cs
+// Menro.Application/Common/Media/MediaStorageOptions.cs
 namespace Menro.Application.Common.Media
 {
     public class MediaStorageOptions
     {
-        public required string RootPath { get; set; }   // مسیر فیزیکی ریشه
-        public required string BaseUrl { get; set; }     // برای ساخت URL عمومی
+        public string RootPath { get; set; } = string.Empty;
+
+        // Optional public origin. When empty, the provider uses the current request origin.
+        public string BaseUrl { get; set; } = string.Empty;
     }
 }

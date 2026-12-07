@@ -54,7 +54,7 @@ var jwtSecret =
 if (string.IsNullOrWhiteSpace(jwtSecret))
 {
     throw new InvalidOperationException(
-        "JWT secret is missing. Set Environment Variable: JwtSettings__Secret");
+        "JWT secret is missing. Set User Secret 'JwtSettings:Secret' or Environment Variable 'JwtSettings__Secret'.");
 }
 
 var jwtIssuer =
@@ -81,7 +81,7 @@ var smsApiKey =
 if (string.IsNullOrWhiteSpace(smsApiKey))
 {
     throw new InvalidOperationException(
-        "SMS API Key is missing. Set Environment Variable: SmsSettings__ApiKey");
+        "SMS API Key is missing. Set User Secret 'SmsSettings:ApiKey' or Environment Variable 'SmsSettings__ApiKey'.");
 }
 
 #endregion
@@ -220,10 +220,12 @@ builder.Services.AddAutoRegisteredRepositories(
 
 // multi-layered services
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
-builder.Services.Configure<MediaStorageOptions>(options =>
+builder.Services.Configure<MediaStorageOptions>(
+    builder.Configuration.GetSection("MediaStorage"));
+builder.Services.PostConfigure<MediaStorageOptions>(options =>
 {
     options.RootPath = builder.Environment.WebRootPath;
-    options.BaseUrl = builder.Configuration["AppSettings:BaseUrl"]?.TrimEnd('/') ?? "";
+    options.BaseUrl = options.BaseUrl?.TrimEnd('/') ?? string.Empty;
 });
 builder.Services.Configure<SocialLinksOptions>(
     builder.Configuration.GetSection(SocialLinksOptions.SectionName));
@@ -392,13 +394,14 @@ else
 
 // app.UseHttpsRedirection();
 
+// Resolve forwarded request metadata before URL generation and downstream middleware.
+app.UseForwardedHeaders();
+app.UseErrorHandlingMiddleware();
+
 app.UseRouting();
 app.UseCors("AllowReactClient");
 
 app.UseStaticFiles();
-
-app.UseErrorHandlingMiddleware();
-app.UseForwardedHeaders();
 
 app.UseAuthentication();
 app.UseAuthorization();

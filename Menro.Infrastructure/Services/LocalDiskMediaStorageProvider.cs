@@ -13,10 +13,14 @@ namespace Menro.Infrastructure.Services
 
         #region DI
         private readonly MediaStorageOptions _options;
+        private readonly IHttpContextAccessor _httpContextAccessor;
 
-        public LocalDiskMediaStorageProvider(IOptions<MediaStorageOptions> options)
+        public LocalDiskMediaStorageProvider(
+            IOptions<MediaStorageOptions> options,
+            IHttpContextAccessor httpContextAccessor)
         {
             _options = options.Value;
+            _httpContextAccessor = httpContextAccessor;
         }
         #endregion
 
@@ -101,11 +105,24 @@ namespace Menro.Infrastructure.Services
             if (!cfg.IsPublic) return string.Empty;
             var folder = ResolveFolder(cfg, entityId, variant);
             var cleanPath = $"{folder}/{Path.GetFileName(fileName)}".Replace("\\", "/");
-            return string.IsNullOrWhiteSpace(_options.BaseUrl) ? "/" + cleanPath : $"{_options.BaseUrl}/{cleanPath}";
+            var baseUrl = GetBaseUrl();
+            return string.IsNullOrWhiteSpace(baseUrl)
+                ? "/" + cleanPath
+                : $"{baseUrl}/{cleanPath}";
             //return "/" + cleanPath;
         }
 
-        public string GetBaseUrl() => _options.BaseUrl;
+        public string GetBaseUrl()
+        {
+            if (!string.IsNullOrWhiteSpace(_options.BaseUrl))
+                return _options.BaseUrl.TrimEnd('/');
+
+            var request = _httpContextAccessor.HttpContext?.Request;
+            if (request is null || !request.Host.HasValue)
+                return string.Empty;
+
+            return $"{request.Scheme}://{request.Host}".TrimEnd('/');
+        }
 
         public string GetPhysicalPath(MediaCategory category, string fileName, string? entityId = null, MediaVariant variant = MediaVariant.Original)
         {
