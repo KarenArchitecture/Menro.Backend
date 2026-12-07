@@ -34,11 +34,6 @@ using Menro.Application.Features.Restaurants.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.WebHost.ConfigureKestrel((context, serverOptions) =>
-{
-    // Development ports are defined only in appsettings.Development.json.
-    serverOptions.Configure(context.Configuration.GetSection("Kestrel"));
-});
 
 var isDevelopment =
     builder.Environment.IsDevelopment();
@@ -375,6 +370,9 @@ builder.Services.AddScoped<ICartIdentityAccessor, CartIdentityAccessor>();
 
 var app = builder.Build();
 
+// Apply forwarded request metadata before Swagger, static files, and API endpoints.
+app.UseForwardedHeaders();
+
 #region Middleware
 
 if (app.Environment.IsDevelopment())
@@ -400,8 +398,6 @@ else
 
 // app.UseHttpsRedirection();
 
-// Resolve forwarded request metadata before URL generation and downstream middleware.
-app.UseForwardedHeaders();
 app.UseErrorHandlingMiddleware();
 
 app.UseRouting();
