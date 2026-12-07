@@ -34,6 +34,12 @@ using Menro.Application.Features.Restaurants.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel((context, serverOptions) =>
+{
+    // Development ports are defined only in appsettings.Development.json.
+    serverOptions.Configure(context.Configuration.GetSection("Kestrel"));
+});
+
 var isDevelopment =
     builder.Environment.IsDevelopment();
 
