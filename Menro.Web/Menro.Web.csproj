@@ -8,21 +8,21 @@
 
   <ItemGroup>
     <Compile Remove="Areas\**" />
-    <Compile Remove="Controllers\Admin\**" />
     <Compile Remove="Controllers\OwnerPanel\**" />
     <Compile Remove="Controllers\Owner\**" />
+    <Compile Remove="wwwroot\audio\**" />
     <Content Remove="Areas\**" />
-    <Content Remove="Controllers\Admin\**" />
     <Content Remove="Controllers\OwnerPanel\**" />
     <Content Remove="Controllers\Owner\**" />
+    <Content Remove="wwwroot\audio\**" />
     <EmbeddedResource Remove="Areas\**" />
-    <EmbeddedResource Remove="Controllers\Admin\**" />
     <EmbeddedResource Remove="Controllers\OwnerPanel\**" />
     <EmbeddedResource Remove="Controllers\Owner\**" />
+    <EmbeddedResource Remove="wwwroot\audio\**" />
     <None Remove="Areas\**" />
-    <None Remove="Controllers\Admin\**" />
     <None Remove="Controllers\OwnerPanel\**" />
     <None Remove="Controllers\Owner\**" />
+    <None Remove="wwwroot\audio\**" />
   </ItemGroup>
 
   <ItemGroup>
@@ -30,12 +30,15 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter" Version="8.0.11" />
     <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="8.0.11" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Versioning" Version="5.1.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR" Version="1.2.11" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" Version="8.0.30" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.16">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.22" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.16" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.11">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.7">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
@@ -47,14 +50,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Menro.Application\Menro.Application.csproj" />
     <ProjectReference Include="..\Menro.Infrastructure\Menro.Infrastructure.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="wwwroot\img\adBanner\" />
-    <Folder Include="wwwroot\img\food\" />
-    <Folder Include="wwwroot\img\profile\" />
-    <Folder Include="wwwroot\img\restaurants\home\" />
-    <Folder Include="wwwroot\img\restaurants\shop\" />
   </ItemGroup>
 
 </Project>

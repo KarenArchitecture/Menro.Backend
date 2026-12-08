@@ -1,37 +1,39 @@
-﻿using Menro.Application.Features.Orders.DTOs;
+﻿using Menro.Application.Common.Interfaces;
+using Menro.Application.Common.Media;
+using Menro.Application.Features.Orders.DTOs;
 using Menro.Application.Features.Orders.Services.Interfaces;
 using Menro.Domain.Entities;
 using Menro.Domain.Interfaces;
-using Microsoft.Extensions.Caching.Memory;
+using Menro.Application.Features.Foods.Helpers;
 
 namespace Menro.Application.Features.Order.Services.Implementations
 {
     public class UserRecentOrderCardService : IUserRecentOrderCardService
     {
         private readonly IOrderRepository _orderRepository;
-        private readonly IMemoryCache _cache;
+        private readonly IMediaStorageProvider _mediaStorage;
 
-        private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(3);
-        private const string CacheKeyPrefix = "user_recent_orders_";
-
-        public UserRecentOrderCardService(IOrderRepository orderRepository, IMemoryCache cache)
+        public UserRecentOrderCardService(IOrderRepository orderRepository,
+            IMediaStorageProvider mediaStorage)
         {
             _orderRepository = orderRepository;
-            _cache = cache;
+            _mediaStorage = mediaStorage;
         }
 
-        private static RecentOrdersFoodCardDto Map(Food f)
+        private RecentOrdersFoodCardDto Map(Food f)
         {
             var ratings = f.Ratings ?? new List<FoodRating>(0);
             var avg = ratings.Count == 0 ? 0.0 : ratings.Average(r => r.Score);
-
             return new RecentOrdersFoodCardDto
             {
                 Id = f.Id,
                 Name = f.Name,
-                ImageUrl = f.ImageUrl ?? string.Empty,
+                ImageUrl = string.IsNullOrWhiteSpace(f.ImageUrl)
+                    ? null
+                    : _mediaStorage.GetUrl(MediaCategory.RestaurantFoodImage, f.ImageUrl, f.Id.ToString(), MediaVariant.Thumbnail),
                 Rating = Math.Round(avg, 1),
                 Voters = ratings.Count,
+                Price = FoodPricing.GetDisplayPrice(f),
                 RestaurantId = f.RestaurantId,
                 RestaurantName = f.Restaurant?.Name ?? string.Empty,
                 RestaurantSlug = f.Restaurant?.Slug
@@ -42,42 +44,15 @@ namespace Menro.Application.Features.Order.Services.Implementations
         {
             if (string.IsNullOrWhiteSpace(userId))
                 return new List<RecentOrdersFoodCardDto>();
-
             if (count <= 0) count = 8;
             if (count > 32) count = 32;
-
-            var cacheKey = $"{CacheKeyPrefix}{userId}_{count}";
-
-            // ✅ Return cached data if available
-            if (_cache.TryGetValue(cacheKey, out List<RecentOrdersFoodCardDto> cached))
-                return cached;
 
             var foods = await _orderRepository.GetUserRecentlyOrderedFoodsAsync(userId, count);
             if (foods == null || foods.Count == 0)
                 return new List<RecentOrdersFoodCardDto>();
 
             var result = foods.Select(Map).ToList();
-
-            // ✅ Store in cache
-            _cache.Set(cacheKey, result, new MemoryCacheEntryOptions
-            {
-                AbsoluteExpirationRelativeToNow = CacheDuration,
-                Priority = CacheItemPriority.Normal
-            });
-
             return result;
-        }
-
-        // 🔄 Optional cache invalidation (when a new order is placed)
-        public void InvalidateUserRecentOrdersCache(string userId)
-        {
-            var keyPrefix = $"{CacheKeyPrefix}{userId}_";
-            if (_cache is MemoryCache memoryCache)
-            {
-                // Compact removes all items, but here we just clear this user's cached entries.
-                // Since we can't enumerate keys directly, we trigger full compact if required.
-                memoryCache.Compact(0.1); // clear 10% oldest/least-used entries
-            }
         }
     }
 }

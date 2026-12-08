@@ -1,4 +1,5 @@
-﻿using Menro.Application.Features.Ads.DTOs;
+﻿using Menro.Domain.Enums;
+using Menro.Application.Features.Ads.DTOs;
 
 namespace Menro.Application.Features.Ads.Services
 {
@@ -11,5 +12,11 @@ namespace Menro.Application.Features.Ads.Services
         Task<bool> ApproveAdAsync(int adId);
         Task<bool> RejectAdAsync(RejectAdDto dto);
         Task<List<HistoryAdDto>> GetHistoryAsync();
+
+
+        // my ads
+        Task<List<RestaurantAdItemDto>> GetMyPendingAdsAsync(int restaurantId);
+        Task<List<RestaurantAdItemDto>> GetMyActiveAdsAsync(int restaurantId);
+        Task<List<RestaurantAdItemDto>> GetMyHistoryAdsAsync(int restaurantId);
     }
 }

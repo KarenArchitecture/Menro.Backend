@@ -361,3 +361,10 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+/Menro.Infrastructure/Migrations
+/Menro.Web/wwwroot/media/music
+/Menro.Web/wwwroot/img/profile
+/Menro.Web/wwwroot/img/blog/posts
+/Menro.Web/wwwroot/img/food
+/Menro.Web/wwwroot/img/landing/hero
+/Menro.Web/wwwroot/media/img

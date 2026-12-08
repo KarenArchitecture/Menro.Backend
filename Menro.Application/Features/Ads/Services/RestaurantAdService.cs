@@ -2,65 +2,72 @@
 using Menro.Domain.Interfaces;
 using Menro.Application.Features.Ads.DTOs;
 using Menro.Application.Common.Interfaces;
-using Microsoft.EntityFrameworkCore;
 using Menro.Domain.Enums;
+using Microsoft.AspNetCore.Http;
 
 namespace Menro.Application.Features.Ads.Services
 {
     public class RestaurantAdService : IRestaurantAdService
     {
+        #region DI
         private readonly IRestaurantAdRepository _repository;
         private readonly IGlobalDateTimeService _globalDateTimeService;
         private readonly IRestaurantRepository _restaurantRepository;
+        private readonly IMediaStorageProvider _mediaStorage;
 
         public RestaurantAdService(IRestaurantAdRepository repository,
             IGlobalDateTimeService globalDateTimeService,
-            IRestaurantRepository restaurantRepository)
+            IRestaurantRepository restaurantRepository,
+            IMediaStorageProvider mediaStorage)
         {
             _repository = repository;
             _globalDateTimeService = globalDateTimeService;
             _restaurantRepository = restaurantRepository;
+            _mediaStorage = mediaStorage;
+        }
+        #endregion
+
+        public async Task<string> UploadAdImageAsync(IFormFile file, AdPlacementType placementType, int restaurantId)
+        {
+            var result = await _mediaStorage.SaveAsync(AdMediaCategoryResolver.Resolve(placementType), file, restaurantId.ToString());
+            return result.FileName;
         }
 
         public async Task<bool> CreateAsync(ReserveRestaurantAdDto dto)
         {
+            Restaurant? restaurant = await _restaurantRepository.GetByIdAsync(dto.RestaurantId);
+            if (restaurant == null) return false;
+
+            var category = AdMediaCategoryResolver.Resolve(dto.PlacementType);
+            var uploadResult = await _mediaStorage.SaveAsync(category, dto.Image, dto.RestaurantId.ToString());
+
+            var ad = new RestaurantAd
+            {
+                RestaurantId = dto.RestaurantId,
+                PlacementType = dto.PlacementType,
+                BillingType = dto.BillingType,
+                ImageFileName = uploadResult.FileName,
+                TargetUrl = restaurant.Slug,
+                CommercialText = dto.CommercialText,
+                PurchasedUnits = dto.PurchasedUnits,
+                Cost = dto.Cost,
+                Status = AdStatus.Pending,
+                StartDate = DateTime.UtcNow,
+            };
+
+            ad.EndDate = dto.BillingType == AdBillingType.PerDay ? ad.StartDate.AddDays(dto.PurchasedUnits) : ad.StartDate.AddMonths(6);
+
             try
             {
-                Restaurant? restaurant = await _restaurantRepository.GetByIdAsync(dto.RestaurantId);
-                if (restaurant == null) return false;
-
-                var ad = new RestaurantAd
-                {
-                    RestaurantId = dto.RestaurantId,
-                    PlacementType = dto.PlacementType,
-                    BillingType = dto.BillingType,
-                    ImageFileName = dto.ImageFileName,
-                    TargetUrl = restaurant.Slug,
-                    CommercialText = dto.CommercialText,
-                    PurchasedUnits = dto.PurchasedUnits,
-                    Cost = dto.Cost,
-                    Status = AdStatus.Pending,
-                };
-
-                ad.StartDate = DateTime.UtcNow;
-
-                if (dto.BillingType == AdBillingType.PerDay)
-                {
-                    ad.EndDate = ad.StartDate.AddDays(dto.PurchasedUnits);
-                }
-                else
-                {
-                    // هر نوع تبلیغات دیگری، تا حداکثر شش ماه اعتبار دارد
-                    ad.EndDate = ad.StartDate.AddMonths(6);
-                }
-
                 await _repository.AddAdAsync(ad);
-                return true;
             }
-            catch (Exception)
+            catch
             {
-                return false;
+                _mediaStorage.Delete(category, uploadResult.FileName, dto.RestaurantId.ToString());
+                throw;
             }
+
+            return true;
         }
         public async Task<List<RestaurantAdListItemDto>> GetByRestaurantAsync(int restaurantId)
         {
@@ -71,7 +78,7 @@ namespace Menro.Application.Features.Ads.Services
                 Id = a.Id,
                 PlacementType = a.PlacementType,
                 BillingType = a.BillingType,
-                ImageUrl = a.ImageFileName,
+                ImageUrl = _mediaStorage.GetUrl(AdMediaCategoryResolver.Resolve(a.PlacementType), a.ImageFileName, a.RestaurantId.ToString()),
                 PurchasedUnits = a.PurchasedUnits,
                 ConsumedUnits = a.ConsumedUnits,
                 StartDate = a.StartDate,
@@ -95,7 +102,7 @@ namespace Menro.Application.Features.Ads.Services
                 Cost = ad.Cost,
                 PurchasedUnits = ad.PurchasedUnits,
                 TargetUrl = ad.TargetUrl ?? "--no link--",
-                ImageUrl = ad.ImageFileName,
+                ImageUrl = _mediaStorage.GetUrl(AdMediaCategoryResolver.Resolve(ad.PlacementType), ad.ImageFileName, ad.RestaurantId.ToString()),
                 CommercialText = ad.CommercialText ?? "--no commercial text--",
                 CreatedAt = ad.StartDate,
                 CreatedAtShamsi = _globalDateTimeService.ToPersianDateTimeString(ad.CreatedAt)
@@ -138,7 +145,7 @@ namespace Menro.Application.Features.Ads.Services
                 Cost = ad.Cost,
                 PurchasedUnits = ad.PurchasedUnits,
                 TargetUrl = ad.TargetUrl,
-                ImageUrl = ad.ImageFileName,
+                ImageUrl = _mediaStorage.GetUrl(AdMediaCategoryResolver.Resolve(ad.PlacementType), ad.ImageFileName, ad.RestaurantId.ToString()),
                 CommercialText = ad.CommercialText,
                 CreatedAt = ad.CreatedAt,
                 CreatedAtShamsi = _globalDateTimeService.ConvertToPersian(ad.CreatedAt),
@@ -147,7 +154,67 @@ namespace Menro.Application.Features.Ads.Services
             }).ToList();
         }
 
+        // my ads
+        public async Task<List<RestaurantAdItemDto>> GetMyPendingAdsAsync(int restaurantId)
+        {
+            var ads = await _repository.GetByRestaurantAsync(restaurantId);
 
+            return ads
+                .Where(a => a.Status == AdStatus.Pending)
+                .OrderByDescending(a => a.CreatedAt)
+                .Select(MapToMyAdItemDto)
+                .ToList();
+        }
+
+        public async Task<List<RestaurantAdItemDto>> GetMyActiveAdsAsync(int restaurantId)
+        {
+            var now = DateTime.UtcNow;
+            var ads = await _repository.GetByRestaurantAsync(restaurantId);
+
+            return ads
+                .Where(a => a.Status == AdStatus.Approved
+                         && a.EndDate >= now
+                         && a.ConsumedUnits < a.PurchasedUnits)
+                .OrderBy(a => a.EndDate) // زودتر تمام‌شونده‌ها اول
+                .Select(MapToMyAdItemDto)
+                .ToList();
+        }
+
+        public async Task<List<RestaurantAdItemDto>> GetMyHistoryAdsAsync(int restaurantId)
+        {
+            var now = DateTime.UtcNow;
+            var ads = await _repository.GetByRestaurantAsync(restaurantId);
+
+            return ads
+                .Where(a => a.Status == AdStatus.Rejected
+                         || (a.Status == AdStatus.Approved
+                             && (a.EndDate < now || a.ConsumedUnits >= a.PurchasedUnits)))
+                .OrderByDescending(a => a.CreatedAt)
+                .Select(MapToMyAdItemDto)
+                .ToList();
+        }
+
+        private RestaurantAdItemDto MapToMyAdItemDto(RestaurantAd ad) => new RestaurantAdItemDto
+        {
+            Id = ad.Id,
+            Placement = ad.PlacementType.ToString(),
+            Billing = ad.BillingType.ToString(),
+            Cost = ad.Cost,
+            PurchasedUnits = ad.PurchasedUnits,
+            ConsumedUnits = ad.ConsumedUnits,
+            ImageUrl = _mediaStorage.GetUrl(
+                AdMediaCategoryResolver.Resolve(ad.PlacementType), ad.ImageFileName, ad.RestaurantId.ToString()),
+            CommercialText = ad.CommercialText,
+            TargetUrl = ad.TargetUrl,
+            Status = ad.Status.ToString(),
+            AdminNotes = ad.AdminNotes,
+            CreatedAt = ad.CreatedAt,
+            CreatedAtShamsi = _globalDateTimeService.ToPersianDateTimeString(ad.CreatedAt),
+            StartDate = ad.StartDate,
+            EndDate = ad.EndDate,
+            StartDateShamsi = _globalDateTimeService.ToPersianDateTimeString(ad.StartDate),
+            EndDateShamsi = _globalDateTimeService.ToPersianDateTimeString(ad.EndDate),
+        };
 
     }
 }

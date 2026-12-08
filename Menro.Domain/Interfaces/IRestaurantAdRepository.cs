@@ -14,9 +14,17 @@ namespace Menro.Domain.Interfaces
         Task<List<RestaurantAd>> GetHistoryAsync();
         Task<bool> UpdateAsync(RestaurantAd ad);
 
-        //Public Face
+        // -----------------------------
+        // Public Face (independent billing rows)
+        // -----------------------------
+
+        Task<bool> TryConsumeUnitsAsync(int adId, int amount, AdBillingType expectedBillingType, DateTime nowUtc);
+
         Task<List<RestaurantAd>> GetActiveApprovedAdsAsync(AdPlacementType placementType, DateTime nowUtc);
-        Task<RestaurantAd?> GetRandomActiveApprovedAdAsync(AdPlacementType placementType, DateTime nowUtc, IReadOnlyCollection<int> excludeAdIds);
-        Task<bool> TryConsumeUnitsAsync(int adId, int amount, AdBillingType billingType, DateTime nowUtc);
+
+        Task<RestaurantAd?> GetRandomActiveApprovedAdAsync(
+            AdPlacementType placementType,
+            DateTime nowUtc,
+            IReadOnlyCollection<int> excludeAdIds);
     }
 }

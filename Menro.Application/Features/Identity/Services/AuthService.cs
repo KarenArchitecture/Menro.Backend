@@ -1,4 +1,5 @@
 ﻿using Menro.Application.Common.Settings;
+using Menro.Application.Common.Helpers;
 using Menro.Domain.Interfaces;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -9,7 +10,8 @@ using Menro.Domain.Entities;
 using Menro.Application.Common.Models;
 using Menro.Application.Common.Interfaces;
 using Menro.Domain.Entities.Identity;
-
+using Menro.Application.Features.Users.Services.Interfaces;
+using Microsoft.Extensions.Hosting;
 
 namespace Menro.Application.Features.Identity.Services
 {
@@ -26,17 +28,28 @@ namespace Menro.Application.Features.Identity.Services
         private readonly IUnitOfWork _uow;
         private readonly JwtSettings _jwtSettings;
         private readonly ISmsSender _smsSender;
+        private readonly IHostEnvironment _env;
+
+        private static readonly TimeSpan OtpResendCooldown = TimeSpan.FromSeconds(60);
+
+        private static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromMinutes(10);
+
+        private const string PasswordResetPurposeClaim = "purpose";
+        private const string PasswordResetPurposeValue = "password-reset";
+        private const string PasswordResetPhoneClaim = "phone";
 
         public AuthService(
             JwtSettings jwtSettings,
             IUnitOfWork uow,
             ISmsSender smsSender,
-            IUserService userService)
+            IUserService userService,
+            IHostEnvironment env)
         {
             _jwtSettings = jwtSettings;
             _uow = uow;
             _smsSender = smsSender;
             _userService = userService;
+            _env = env;
         }
         #endregion
 
@@ -44,45 +57,73 @@ namespace Menro.Application.Features.Identity.Services
         /*--- login management ---*/
 
         // send otp
-        public async Task SendOtpAsync(string phoneNumber)
+        public async Task<Result> SendOtpAsync(string phoneNumber)
         {
-            var code = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
-            //await _smsSender.SendAsync(phoneNumber, $"کد تایید شما: {code}");
-            var otp = new Otp
+            var phone = PhoneNumberHelper.ToStorageFormat(phoneNumber);
+            var now = DateTime.UtcNow;
+
+            var lastOtp = await _uow.Otp.GetLatestUnexpiredAsync(phone);
+            if (lastOtp is not null)
             {
-                PhoneNumber = phoneNumber,
-                Code = code,
-                ExpirationTime = DateTime.UtcNow.AddMinutes(2),
+                var elapsed = now - lastOtp.CreatedAt;
+                if (elapsed < OtpResendCooldown)
+                {
+                    var secondsLeft = (int)Math.Ceiling((OtpResendCooldown - elapsed).TotalSeconds);
+                    return Result.Failure($"لطفاً {secondsLeft} ثانیه دیگر دوباره تلاش کنید.");
+                }
+            }
+
+            string code;
+
+            if (_env.IsDevelopment())
+            {
+                code = "12345";
+            }
+            else
+            {
+                code = RandomNumberGenerator.GetInt32(10000, 100000).ToString();
+
+                var send = await _smsSender.SendOtpAsync(phone, $"کد تایید شما: {code}");
+                if (!send.IsSuccess)
+                    return Result.Failure("ارسال پیامک با خطا مواجه شد. لطفاً دوباره تلاش کنید.");
+            }
+
+            await _uow.Otp.AddAsync(new Otp
+            {
+                PhoneNumber = phone,
+                Code = ComputeHash(code),
+                CreatedAt = now,
+                ExpirationTime = now.AddMinutes(2),
                 IsUsed = false
-            };
+            });
 
-            await _uow.Otp.AddAsync(otp);
             await _uow.SaveChangesAsync();
-        }
 
-        // verification
+            return Result.Success();
+        }
+        // verify otp
         public async Task<bool> VerifyOtpAsync(string phoneNumber, string code)
         {
             try
             {
-                var otp = await _uow.Otp.GetLatestUnexpiredAsync(phoneNumber);
-                if (otp is null || otp.Code != code)
+                var phone = PhoneNumberHelper.ToStorageFormat(phoneNumber);
+                var otp = await _uow.Otp.GetLatestUnexpiredAsync(phone);
+                if (otp is null || otp.Code != ComputeHash(code))
                     return false;
 
                 otp.IsUsed = true;
-
                 await _uow.Otp.UpdateAsync(otp);
                 await _uow.SaveChangesAsync();
 
-                await PhoneConfirmed(phoneNumber);
-
+                await PhoneConfirmed(phone);
                 return true;
             }
-            catch (Exception)
+            catch
             {
                 return false;
             }
         }
+
         public async Task<bool> VerifyPasswordAsync(string phoneNumber, string password)
         {
             var user = await _userService.GetByPhoneNumberAsync(phoneNumber);
@@ -96,7 +137,7 @@ namespace Menro.Application.Features.Identity.Services
         public async Task<(string AccessToken, string RefreshToken, User User, List<string> Roles)>
             LoginAsync(User user, IEnumerable<string> roles, string ip, string? userAgent)
         {
-            var accessToken = GenerateToken(Guid.Parse(user.Id), user.FullName ?? "", user.Email ?? "", roles.ToList());
+            var accessToken = GenerateToken(Guid.Parse(user.Id), user.FullName ?? "", roles.ToList());
             var (rawRt, entity) = IssueRefreshToken(user.Id, ip, userAgent);
 
             await _uow.RefreshToken.AddAsync(entity);
@@ -157,7 +198,7 @@ namespace Menro.Application.Features.Identity.Services
         /*--- jwt management ---*/
 
         // create Refresh Token
-        public (string RawToken, RefreshToken Entity) 
+        public (string RawToken, RefreshToken Entity)
             IssueRefreshToken(string userId, string ip, string? userAgent)
         {
             var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)); // 512bit random
@@ -176,9 +217,9 @@ namespace Menro.Application.Features.Identity.Services
 
             return (rawToken, entity);
         }
-        
+
         // refresh Access Token
-        public async Task<(string NewAccessToken, string NewRefreshToken)> 
+        public async Task<(string NewAccessToken, string NewRefreshToken)>
             RefreshAccessTokenAsync(string rawRefreshToken, string ip, string? userAgent)
         {
             var hash = ComputeHash(rawRefreshToken);
@@ -201,20 +242,19 @@ namespace Menro.Application.Features.Identity.Services
             // ساخت Access Token جدید
             var user = await _userService.GetByIdAsync(stored.UserId);
             var roles = await _userService.GetRolesAsync(user);
-            var newAccess = GenerateToken(Guid.Parse(user.Id), user.FullName ?? "", user.Email ?? "", roles.ToList());
+            var newAccess = GenerateToken(Guid.Parse(user.Id), user.FullName ?? "", roles.ToList());
 
 
             return (newAccess, newRaw);
         }
-        
-        // generate jwt token (access token)
-        public string GenerateToken(Guid userId, string fullName, string email, List<string> roles)
+
+        // generate jwt tokens (access token)
+        public string GenerateToken(Guid userId, string fullName, List<string> roles)
         {
             var claims = new List<Claim>
             {
                 new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
                 new Claim(JwtRegisteredClaimNames.Name, fullName),
-                //new Claim(JwtRegisteredClaimNames.Email, email),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
                 new Claim(ClaimTypes.NameIdentifier, userId.ToString())
             };
@@ -235,8 +275,14 @@ namespace Menro.Application.Features.Identity.Services
             return new JwtSecurityTokenHandler().WriteToken(token);
         }
 
+        public string GeneratePasswordResetToken(string phoneNumber)
+            => GeneratePurposeToken(phoneNumber, PasswordResetPurposeValue, PasswordResetTokenLifetime);
 
-        /*--- misc. ---*/
+        public bool ValidatePasswordResetToken(string token, string expectedPhoneNumber, out string error)
+            => ValidatePurposeToken(token, expectedPhoneNumber, PasswordResetPurposeValue, out error);
+
+
+        /*--- utilities ---*/
 
         // hash token for save in db
         public static string ComputeHash(string input)
@@ -264,5 +310,86 @@ namespace Menro.Application.Features.Identity.Services
             return true;
         }
 
+        /*--- Private Helpers ---*/
+
+        private string GeneratePurposeToken(string phoneNumber, string purpose, TimeSpan lifetime)
+        {
+            var claims = new List<Claim>
+    {
+        new Claim(PasswordResetPhoneClaim, phoneNumber),
+        new Claim(PasswordResetPurposeClaim, purpose),
+        new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+    };
+
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSettings.Secret));
+            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+            var token = new JwtSecurityToken(
+                issuer: _jwtSettings.Issuer,
+                audience: _jwtSettings.Audience,
+                claims: claims,
+                expires: DateTime.UtcNow.Add(lifetime),
+                signingCredentials: credentials
+            );
+
+            return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+
+        private bool ValidatePurposeToken(string token, string expectedPhoneNumber, string expectedPurpose, out string error)
+        {
+            error = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                error = "توکن یافت نشد.";
+                return false;
+            }
+
+            try
+            {
+                var handler = new JwtSecurityTokenHandler();
+                var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSettings.Secret));
+
+                var validationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = _jwtSettings.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = _jwtSettings.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = key,
+                    ValidateLifetime = true,
+                    ClockSkew = TimeSpan.Zero,
+                };
+
+                var principal = handler.ValidateToken(token, validationParameters, out _);
+
+                var purpose = principal.FindFirst(PasswordResetPurposeClaim)?.Value;
+                if (purpose != expectedPurpose)
+                {
+                    error = "توکن برای این عملیات معتبر نیست.";
+                    return false;
+                }
+
+                var tokenPhone = principal.FindFirst(PasswordResetPhoneClaim)?.Value;
+                if (string.IsNullOrEmpty(tokenPhone) || tokenPhone != expectedPhoneNumber)
+                {
+                    error = "این توکن متعلق به این شماره تلفن نیست.";
+                    return false;
+                }
+
+                return true;
+            }
+            catch (SecurityTokenExpiredException)
+            {
+                error = "نشست تأیید منقضی شده؛ لطفاً دوباره کد را دریافت کنید.";
+                return false;
+            }
+            catch (Exception)
+            {
+                error = "توکن نامعتبر است.";
+                return false;
+            }
+        }
     }
 }
