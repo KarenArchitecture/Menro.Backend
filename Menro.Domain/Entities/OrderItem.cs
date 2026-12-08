@@ -16,6 +16,11 @@
         public int Quantity { get; set; }
         public int UnitPrice { get; set; }
 
+        // Older orders included the extras in UnitPrice and have no line total snapshot.
+        public int? LineTotalSnapshot { get; set; }
+
+        public int GetLineTotal() => LineTotalSnapshot ?? checked(UnitPrice * Quantity);
+
         public string TitleSnapshot { get; set; } = string.Empty;
 
         // ✅ اگر Variant انتخاب شده بود، اسمش هم ثابت بماند

@@ -213,7 +213,6 @@ namespace Menro.Application.Features.Cart.Services.Implementations
                 }
 
                 var addonDtos = new List<CartItemAddonDto>();
-                int addonsTotal = 0;
 
                 foreach (var extra in item.Extras)
                 {
@@ -227,11 +226,11 @@ namespace Menro.Application.Features.Cart.Services.Implementations
                         ExtraPrice = addon.ExtraPrice,
                         Quantity = extra.Quantity
                     });
-                    addonsTotal = checked(addonsTotal + checked(addon.ExtraPrice * extra.Quantity));
                 }
 
-                int unitPrice = checked((variant?.Price ?? food.Price) + addonsTotal);
-                int lineTotal = checked(unitPrice * item.Quantity);
+                int unitPrice = variant?.Price ?? food.Price;
+                int lineTotal = FoodSelection.LineTotal(unitPrice, item.Quantity,
+                    addonDtos.Select(addon => (addon.ExtraPrice, addon.Quantity)));
                 var availableAddonDtos = FoodSelection.AvailableAddons(food, variant)
                     .Where(a => !a.IsDeleted)
                     .Select(a => new CartItemAddonDto
@@ -303,10 +302,16 @@ namespace Menro.Application.Features.Cart.Services.Implementations
                     if (existing != null)
                     {
                         // Keep the signed-in selection when customizations differ.
-                        // Combining addon quantities would invent a new configuration.
                         var sameExtras = existing.Extras.OrderBy(e => e.FoodAddonId).Select(e => (e.FoodAddonId, e.Quantity))
                             .SequenceEqual(gi.Extras.OrderBy(e => e.FoodAddonId).Select(e => (e.FoodAddonId, e.Quantity)));
-                        if (sameExtras) existing.Quantity = checked(existing.Quantity + gi.Quantity);
+                        if (sameExtras)
+                        {
+                            existing.Quantity = checked(existing.Quantity + gi.Quantity);
+                            // Matching selections also contribute their independently selected extras.
+                            var guestExtras = gi.Extras.ToDictionary(extra => extra.FoodAddonId);
+                            foreach (var extra in existing.Extras)
+                                extra.Quantity = checked(extra.Quantity + guestExtras[extra.FoodAddonId].Quantity);
+                        }
                     }
                     else
                     {

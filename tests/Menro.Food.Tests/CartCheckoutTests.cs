@@ -31,20 +31,66 @@ public class CartCheckoutTests
         carts.AddCartAsync(Arg.Any<Cart>(), Arg.Any<CancellationToken>()).Returns(call => { savedCart = call.Arg<Cart>(); savedCart.Restaurant = new Restaurant { Id = 3, Name = "Restaurant" }; return Task.CompletedTask; });
         var service = new CartService(uow, identity, Substitute.For<IMediaStorageProvider>());
         var response = await service.SetItemAsync(new SetCartItemRequestDto { FoodId = 1, VariantId = variant?.Id, Quantity = 2, Addons = addons ? new() { new() { FoodAddonId = 20, Quantity = 3 } } : new() });
-        Assert.Equal(addons ? 230 : 200, response.Cart!.Total);
+        Assert.Equal(addons ? 215 : 200, response.Cart!.Total);
         Assert.Equal(variant?.Id, Assert.Single(response.Cart.Items).VariantId);
         Assert.NotNull(savedCart);
         carts.GetActiveCartAsync("customer", null, Arg.Any<CancellationToken>()).Returns(savedCart);
+        var increased = await service.SetItemAsync(new SetCartItemRequestDto
+        {
+            FoodId = 1,
+            VariantId = variant?.Id,
+            Quantity = 3,
+            Addons = addons ? new() { new() { FoodAddonId = 20, Quantity = 3 } } : new()
+        });
+        var increasedLine = Assert.Single(increased.Cart!.Items);
+        Assert.Equal(100, increasedLine.UnitPrice);
+        Assert.Equal(addons ? 315 : 300, increased.Cart.Total);
+        if (addons) Assert.Equal(3, Assert.Single(increasedLine.Addons).Quantity);
+
+        if (addons)
+        {
+            var edited = await service.SetItemAsync(new SetCartItemRequestDto
+            {
+                FoodId = 1,
+                VariantId = variant?.Id,
+                Quantity = 3,
+                Addons = new() { new() { FoodAddonId = 20, Quantity = 4 } }
+            });
+            Assert.Equal(320, edited.Cart!.Total);
+            Assert.Equal(3, Assert.Single(edited.Cart.Items).Quantity);
+        }
+
         Order? savedOrder = null;
         orders.AddOrderAsync(Arg.Any<Order>(), Arg.Any<CancellationToken>()).Returns(call => { savedOrder = call.Arg<Order>(); return Task.CompletedTask; });
         var checkout = new OrderCreationService(uow, Substitute.For<IFoodService>(), identity, Substitute.For<INotificationService>());
         var result = await checkout.CheckoutFromCartAsync(new CheckoutRequestDto());
-        Assert.Equal(response.Cart.Total, result.TotalPrice);
+        Assert.Equal(addons ? 320 : 300, result.TotalPrice);
+        Assert.Equal(result.TotalPrice, Assert.Single(result.Items).LineTotal);
         var line = Assert.Single(savedOrder!.OrderItems);
         Assert.Equal("Pizza", line.FoodTitleSnapshot); Assert.Equal(variant?.Name, line.VariantTitleSnapshot); Assert.Equal(variant?.Id, line.FoodVariantId);
-        if (addons) { var extra = Assert.Single(line.Extras); Assert.Equal("Sauce", extra.AddonTitleSnapshot); Assert.Equal(3, extra.Quantity); Assert.Equal(5, extra.ExtraPrice); }
+        Assert.Equal(3, line.Quantity);
+        Assert.Equal(100, line.UnitPrice);
+        Assert.Equal(result.TotalPrice, line.LineTotalSnapshot);
+        Assert.Equal(result.TotalPrice, line.GetLineTotal());
+        if (addons)
+        {
+            var extra = Assert.Single(line.Extras);
+            Assert.Equal("Sauce", extra.AddonTitleSnapshot);
+            Assert.Equal(4, extra.Quantity);
+            Assert.Equal(5, extra.ExtraPrice);
+        }
         else Assert.Empty(line.Extras);
         await orders.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
         await carts.Received(1).RemoveCartAsync(savedCart!, Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public void LegacyOrderUsesTheOriginalUnitPrice()
+    {
+        var line = new OrderItem { UnitPrice = 115, Quantity = 2 };
+        line.Extras.Add(new OrderItemExtra { ExtraPrice = 5, Quantity = 3 });
+
+        Assert.Equal(230, line.GetLineTotal());
+    }
+
 }

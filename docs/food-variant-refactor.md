@@ -4,23 +4,24 @@ A food without non-deleted variants uses Food.Price and Food.Addons. A food with
 
 Admin multipart requests preserve IDs on update. `Addons[i].Id/Name/ExtraPrice` describes food-level addons; `Variants[i].Addons[j]` retains its existing meaning. `ReplaceAddons=true` explicitly replaces food-level addons, including clearing the list. Old clients omitting both preserve existing food addons. Mode changes retire the previous mode's children through soft deletion. A variant food must contain exactly one default and cannot submit food-level addons.
 
-Cart response VariantId/VariantName are nullable. Addon quantities apply to EACH unit of food. Quantity zero removes the specified line even if its catalog entry is unavailable. Invalid cart lines remain visible with IsAvailable=false and ValidationMessage; checkout rejects them. Pricing is recomputed on the server. Existing PUT semantics remain one row per food/variant; customization changes replace that row's addon selections.
+Cart response VariantId/VariantName are nullable. Addon quantities are totals for the cart line. The line total is the food unit price times the food quantity plus the sum of each addon unit price times its own quantity. Existing active carts use the quantities already stored and shown in the addon picker. Quantity zero removes the specified line even if its catalog entry is unavailable. Invalid cart lines remain visible with IsAvailable=false and ValidationMessage; checkout rejects them. Pricing is recomputed on the server. Existing PUT semantics remain one row per food/variant; customization changes replace that row's addon selections.
 
-Guest merge sums quantities only when addon configurations match. On a same-product customization conflict, the signed-in selection wins; addon quantities are never combined into an invented selection. The existing different-restaurant behavior still retains the signed-in cart.
+Guest merge sums quantities only when addon configurations match. When configurations match, each selected addon quantity is summed independently of the food quantity. On a same-product customization conflict, the signed-in selection wins. The existing different-restaurant behavior still retains the signed-in cart.
 
-Both order creation paths resolve the same product and addon ownership. Legacy ExtraIds means one unit of each addon. Checkout snapshots names, prices and quantities and commits order creation and cart deletion in a single SaveChanges transaction. Repeated checkout after consumption returns an empty-cart error, not a second order. Concurrent restaurant-number allocation can still return a unique-key conflict; no automatic numbering retry is introduced.
+Both order creation paths resolve the same product and addon ownership. The legacy direct-create endpoint retains its per-food ExtraIds contract. Cart checkout stores an independent addon quantity and a line total snapshot. Historical orders and legacy direct-create orders use their original unit price times food quantity. Checkout snapshots names, prices and quantities and commits order creation and cart deletion in a single SaveChanges transaction. Repeated checkout after consumption returns an empty-cart error, not a second order. Concurrent restaurant-number allocation can still return a unique-key conflict; no automatic numbering retry is introduced.
 
 ## Database upgrade
 
-The committed migration under Menro.Infrastructure/Data/Migrations is an INCREMENTAL upgrade for an existing SQL Server database matching the pre-refactor EF model. It is not an empty-database initializer. The current EF snapshot and target-model designer are included for subsequent migrations.
+With the local EF migration history for the target SQL Server database in place, generate the incremental schema update from the repository root:
 
-Generate/review the upgrade SQL with EF Core 8 tooling:
+    dotnet tool restore
+    dotnet ef migrations add AddOrderLineTotalSnapshot --project Menro.Infrastructure --startup-project Menro.Web --output-dir Data/Migrations
 
-    dotnet ef migrations script --idempotent --project Menro.Infrastructure --output upgrade.sql
+On a database already matching the rest of the model, the migration adds only the nullable `OrderItems.LineTotalSnapshot` column. Review the migration before applying it. Existing rows keep a null snapshot and their original prices.
 
-Apply through the existing deployment/startup migration process. No database was migrated during development. Existing addon IDs and variant IDs are preserved. Existing default/synthetic variants are not automatically classified or deleted. Both startup registrations that create variants on restaurant-owned foods have been removed.
+    dotnet ef database update --project Menro.Infrastructure --startup-project Menro.Web --connection "<target SQL Server connection string>"
 
-Downgrade intentionally fails if food-level addons or variantless cart rows exist; migrate those records explicitly before downgrading. Deploy the frontend and backend together because older clients may assume VariantId is always numeric.
+Apply the schema change before deploying the API and deploy the matching frontend with it. The EF migration files are developer-local and ignored by Git.
 
 ## Verification
 

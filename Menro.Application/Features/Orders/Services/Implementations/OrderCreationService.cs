@@ -128,7 +128,6 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                 var selectedAddons = extraIds.Select(id => FoodSelection.RequireAddon(allowed, id)).ToList();
 
                 int basePrice = variant?.Price ?? food.Price;
-                int addonsTotal = selectedAddons.Sum(a => a.ExtraPrice);
                 int serverUnitPrice = FoodSelection.UnitPrice(food, variant, selectedAddons.Select(a => (a, 1)));
 
                 if (serverUnitPrice != item.UnitPrice)
@@ -229,7 +228,6 @@ namespace Menro.Application.Features.Orders.Services.Implementations
 
                 var extras = new List<OrderItemExtra>();
                 var selectedAddons = new List<FoodAddon>();
-                int addonsTotal = 0;
 
                 foreach (var e in cartItem.Extras)
                 {
@@ -237,7 +235,6 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                     if (e.Quantity <= 0) throw new InvalidOperationException("تعداد مخلفات معتبر نیست.");
 
                     selectedAddons.Add(addon);
-                    addonsTotal += addon.ExtraPrice * e.Quantity;
 
                     extras.Add(new OrderItemExtra
                     {
@@ -248,8 +245,10 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                     });
                 }
 
-                int unitPrice = FoodSelection.UnitPrice(food, variant, cartItem.Extras.Select(e => (FoodSelection.RequireAddon(FoodSelection.AvailableAddons(food, variant), e.FoodAddonId), e.Quantity)));
-                totalPrice = checked(totalPrice + checked(unitPrice * cartItem.Quantity));
+                int unitPrice = variant?.Price ?? food.Price;
+                int lineTotal = FoodSelection.LineTotal(unitPrice, cartItem.Quantity,
+                    extras.Select(extra => (extra.ExtraPrice, extra.Quantity)));
+                totalPrice = checked(totalPrice + lineTotal);
 
                 order.OrderItems.Add(new OrderItem
                 {
@@ -257,6 +256,7 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                     FoodVariantId = variant?.Id,
                     Quantity = cartItem.Quantity,
                     UnitPrice = unitPrice,
+                    LineTotalSnapshot = lineTotal,
                     TitleSnapshot = BuildTitleSnapshot(food, variant, selectedAddons),
                     FoodTitleSnapshot = food.Name,
                     VariantTitleSnapshot = variant?.Name,
@@ -270,7 +270,8 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                     VariantName = variant?.Name,
                     HasAddons = selectedAddons.Any(),
                     Quantity = cartItem.Quantity,
-                    UnitPrice = unitPrice
+                    UnitPrice = unitPrice,
+                    LineTotal = lineTotal
                 });
             }
 

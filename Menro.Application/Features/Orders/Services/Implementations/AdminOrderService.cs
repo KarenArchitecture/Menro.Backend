@@ -167,10 +167,12 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                     Name = oi.TitleSnapshot,
                     Qty = oi.Quantity,
                     Price = oi.UnitPrice,
+                    LineTotal = oi.GetLineTotal(),
                     ImageUrl = _mediaStorage.GetUrl(MediaCategory.RestaurantFoodImage, oi.ImageUrlSnapshot ?? oi.Food?.ImageUrl ?? string.Empty, oi.FoodId.ToString(), MediaVariant.Resized),
                     Addons = oi.Extras.Select(ex => new AdminOrderItemAddonDto
                     {
-                        Name = ex.AddonTitleSnapshot
+                        Name = ex.AddonTitleSnapshot,
+                        Quantity = oi.LineTotalSnapshot.HasValue ? ex.Quantity : checked(ex.Quantity * oi.Quantity)
                     }).ToList()
                 }).ToList()
             };

@@ -24,6 +24,21 @@ public static class FoodSelection
     public static FoodAddon RequireAddon(IEnumerable<FoodAddon> addons, int id) =>
         addons.FirstOrDefault(a => a.Id == id) ?? throw new InvalidOperationException("مخلفات انتخاب‌شده دیگر برای این غذا موجود نیست. سبد را اصلاح کنید.");
 
+    public static int LineTotal(int foodUnitPrice, int foodQuantity, IEnumerable<(int UnitPrice, int Quantity)> extras)
+    {
+        checked
+        {
+            if (foodUnitPrice < 0) throw new InvalidOperationException("قیمت غذا معتبر نیست.");
+            var total = foodUnitPrice * foodQuantity;
+            foreach (var (unitPrice, quantity) in extras)
+            {
+                if (quantity <= 0 || unitPrice < 0) throw new InvalidOperationException("قیمت یا تعداد مخلفات معتبر نیست.");
+                total += unitPrice * quantity;
+            }
+            return total;
+        }
+    }
+
     public static int UnitPrice(Food food, FoodVariant? variant, IEnumerable<(FoodAddon Addon, int Quantity)> extras)
     {
         checked
