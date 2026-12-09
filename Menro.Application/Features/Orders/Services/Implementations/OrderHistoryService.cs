@@ -145,6 +145,7 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                     ImageUrl = BuildItemImageUrl(oi.ImageUrlSnapshot, oi.Food?.ImageUrl, oi.FoodId),
                     Quantity = oi.Quantity,
                     UnitPrice = oi.UnitPrice,
+                    LineTotal = oi.GetLineTotal(),
                     Rating = oi.Food?.AverageRating ?? 0,
                     Voters = oi.Food?.VotersCount ?? 0,
                     Addons = oi.Extras.Select(e => new PublicOrderAddonDto

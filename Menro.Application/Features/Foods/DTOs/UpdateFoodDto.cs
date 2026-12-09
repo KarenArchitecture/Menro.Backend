@@ -4,6 +4,8 @@ namespace Menro.Application.Features.Foods.DTOs
 {
     public class UpdateFoodDto
     {
+        public List<FoodAddonDto> Addons { get; set; } = new();
+        public bool ReplaceAddons { get; set; }
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string? Ingredients { get; set; }

@@ -82,6 +82,10 @@ namespace Menro.Infrastructure.Data
         // common
         public DbSet<SiteLink> SiteLinks { get; set; }
 
+
+        /* ================= Themes and Fonts ================= */
+        public DbSet<RestaurantTheme> RestaurantThemes { get; set; } = null!;
+        public DbSet<RestaurantFont> Fonts { get; set; } = null!;
         /* ===================== SAVE ===================== */
         public async Task<int> SaveAsync(CancellationToken cancellationToken = default)
             => await base.SaveChangesAsync(cancellationToken);
@@ -126,8 +130,7 @@ namespace Menro.Infrastructure.Data
             modelBuilder.Entity<CommentLike>()
                 .HasQueryFilter(x => !x.Comment.IsDeleted);
 
-            modelBuilder.Entity<OrderItemExtra>()
-                .HasQueryFilter(x => !x.OrderItem.Food.IsDeleted);
+            // Historical extras are retained independently of the current menu.
 
             modelBuilder.Entity<FoodRating>()
                 .HasQueryFilter(x => !x.Food.IsDeleted);
@@ -135,8 +138,7 @@ namespace Menro.Infrastructure.Data
             modelBuilder.Entity<FavoriteFood>()
                 .HasQueryFilter(x => !x.Food.IsDeleted);
 
-            modelBuilder.Entity<OrderItem>()
-                .HasQueryFilter(x => !x.Food.IsDeleted);
+            // Historical order items are retained independently of the current menu.
 
             modelBuilder.Entity<RestaurantRating>()
                 .HasQueryFilter(x => !x.Restaurant.IsDeleted);
@@ -155,6 +157,13 @@ namespace Menro.Infrastructure.Data
 
         private void ConfigureRelations(ModelBuilder modelBuilder)
         {
+            modelBuilder.Entity<FoodAddon>().HasOne(a => a.Food).WithMany(f => f.Addons)
+                .HasForeignKey(a => a.FoodId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<FoodAddon>().HasOne(a => a.FoodVariant).WithMany(v => v.Addons)
+                .HasForeignKey(a => a.FoodVariantId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<FoodAddon>().ToTable(t => t.HasCheckConstraint("CK_FoodAddon_Owner",
+                "([FoodId] IS NOT NULL AND [FoodVariantId] IS NULL) OR ([FoodId] IS NULL AND [FoodVariantId] IS NOT NULL)"));
+
             modelBuilder.Entity<Food>()
                 .HasOne(f => f.CustomFoodCategory)
                 .WithMany(c => c.Foods)

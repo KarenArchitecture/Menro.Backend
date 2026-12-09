@@ -37,6 +37,7 @@ namespace Menro.Domain.Entities
         public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
         public ICollection<FoodRating> Ratings { get; set; } = new List<FoodRating>();
         public ICollection<Discount> Discounts { get; set; } = new List<Discount>();
+        public ICollection<FoodAddon> Addons { get; set; } = new List<FoodAddon>();
         public ICollection<FoodVariant> Variants { get; set; } = new List<FoodVariant>();
         public ICollection<FavoriteFood> FavoriteFoods { get; set; } = new List<FavoriteFood>();
 

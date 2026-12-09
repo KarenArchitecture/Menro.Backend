@@ -2,6 +2,7 @@
 {
     public class PublicFoodDetailDto
     {
+        public List<PublicFoodAddonDto> Addons { get; set; } = new();
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string? Ingredients { get; set; }

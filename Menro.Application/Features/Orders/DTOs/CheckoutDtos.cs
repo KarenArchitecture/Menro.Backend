@@ -26,6 +26,7 @@ namespace Menro.Application.Features.Orders.DTOs
         public bool HasAddons { get; set; }
         public int Quantity { get; set; }
         public int UnitPrice { get; set; }
+        public int LineTotal { get; set; }
     }
 
     public class UserOrderListItemDto
@@ -79,6 +80,7 @@ namespace Menro.Application.Features.Orders.DTOs
         public string? ImageUrl { get; set; }
         public int Quantity { get; set; }
         public int UnitPrice { get; set; }
+        public int LineTotal { get; set; }
         public double Rating { get; set; }
         public int Voters { get; set; }
         public List<PublicOrderAddonDto> Addons { get; set; } = new();

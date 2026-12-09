@@ -1,4 +1,5 @@
-﻿using Menro.Application.Common.Interfaces;
+﻿using Menro.Application.Features.Foods.Helpers;
+using Menro.Application.Common.Interfaces;
 using Menro.Application.Features.Foods.Services.Interfaces;
 using Menro.Application.Features.Orders.DTOs;
 using Menro.Application.Features.Orders.Services.Interfaces;
@@ -119,28 +120,21 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                 var food = await _unitOfWork.Food.GetFoodWithVariantsAsync(item.FoodId.Value)
                     ?? throw new Exception("Food not found.");
 
-                FoodVariant? variant = null;
-                if (item.VariantId.HasValue)
-                {
-                    variant = food.Variants.FirstOrDefault(v => v.Id == item.VariantId.Value)
-                        ?? throw new Exception("Food variant not found.");
-                }
-
-                List<FoodAddon> selectedAddons = new();
+                if (food.RestaurantId != dto.RestaurantId) throw new InvalidOperationException("غذا متعلق به این رستوران نیست.");
+                var variant = FoodSelection.ResolveVariant(food, item.VariantId);
                 var extraIds = item.ExtraIds ?? new List<int>();
-
-                if (extraIds.Count > 0 && variant != null)
-                    selectedAddons = variant.Addons.Where(a => extraIds.Contains(a.Id)).ToList();
+                if (extraIds.Distinct().Count() != extraIds.Count) throw new InvalidOperationException("مخلفات تکراری است.");
+                var allowed = FoodSelection.AvailableAddons(food, variant);
+                var selectedAddons = extraIds.Select(id => FoodSelection.RequireAddon(allowed, id)).ToList();
 
                 int basePrice = variant?.Price ?? food.Price;
-                int addonsTotal = selectedAddons.Sum(a => a.ExtraPrice);
-                int serverUnitPrice = basePrice + addonsTotal;
+                int serverUnitPrice = FoodSelection.UnitPrice(food, variant, selectedAddons.Select(a => (a, 1)));
 
                 if (serverUnitPrice != item.UnitPrice)
                     throw new Exception("Price mismatch detected. Please refresh and try again.");
 
-                int lineTotal = serverUnitPrice * item.Quantity;
-                totalPrice += lineTotal;
+                int lineTotal = checked(serverUnitPrice * item.Quantity);
+                totalPrice = checked(totalPrice + lineTotal);
 
                 var orderItem = new OrderItem
                 {
@@ -229,20 +223,18 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                 var food = await _unitOfWork.Food.GetFoodWithVariantsAsync(cartItem.FoodId)
                     ?? throw new Exception("یکی از غذاهای سبد خرید دیگر موجود نیست.");
 
-                var variant = food.Variants.FirstOrDefault(v => v.Id == cartItem.FoodVariantId)
-                    ?? throw new Exception("یکی از انواع غذای سبد خرید دیگر موجود نیست.");
+                var variant = FoodSelection.ResolveVariant(food, cartItem.FoodVariantId);
+                if (food.RestaurantId != cart.RestaurantId || cartItem.Quantity <= 0) throw new InvalidOperationException("سبد خرید معتبر نیست.");
 
                 var extras = new List<OrderItemExtra>();
                 var selectedAddons = new List<FoodAddon>();
-                int addonsTotal = 0;
 
                 foreach (var e in cartItem.Extras)
                 {
-                    var addon = variant.Addons.FirstOrDefault(a => a.Id == e.FoodAddonId);
-                    if (addon == null) continue;
+                    var addon = FoodSelection.RequireAddon(FoodSelection.AvailableAddons(food, variant), e.FoodAddonId);
+                    if (e.Quantity <= 0) throw new InvalidOperationException("تعداد مخلفات معتبر نیست.");
 
                     selectedAddons.Add(addon);
-                    addonsTotal += addon.ExtraPrice * e.Quantity;
 
                     extras.Add(new OrderItemExtra
                     {
@@ -253,18 +245,21 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                     });
                 }
 
-                int unitPrice = variant.Price + addonsTotal;
-                totalPrice += unitPrice * cartItem.Quantity;
+                int unitPrice = variant?.Price ?? food.Price;
+                int lineTotal = FoodSelection.LineTotal(unitPrice, cartItem.Quantity,
+                    extras.Select(extra => (extra.ExtraPrice, extra.Quantity)));
+                totalPrice = checked(totalPrice + lineTotal);
 
                 order.OrderItems.Add(new OrderItem
                 {
                     FoodId = food.Id,
-                    FoodVariantId = variant.Id,
+                    FoodVariantId = variant?.Id,
                     Quantity = cartItem.Quantity,
                     UnitPrice = unitPrice,
+                    LineTotalSnapshot = lineTotal,
                     TitleSnapshot = BuildTitleSnapshot(food, variant, selectedAddons),
                     FoodTitleSnapshot = food.Name,
-                    VariantTitleSnapshot = variant.Name,
+                    VariantTitleSnapshot = variant?.Name,
                     ImageUrlSnapshot = food.ImageUrl,
                     Extras = extras
                 });
@@ -272,10 +267,11 @@ namespace Menro.Application.Features.Orders.Services.Implementations
                 resultItems.Add(new CheckoutResultItemDto
                 {
                     FoodName = food.Name,
-                    VariantName = variant.Name,
+                    VariantName = variant?.Name,
                     HasAddons = selectedAddons.Any(),
                     Quantity = cartItem.Quantity,
-                    UnitPrice = unitPrice
+                    UnitPrice = unitPrice,
+                    LineTotal = lineTotal
                 });
             }
 
@@ -286,12 +282,11 @@ namespace Menro.Application.Features.Orders.Services.Implementations
             var restaurantName = cart.Restaurant.Name;
 
             await _unitOfWork.Order.AddOrderAsync(order, ct);
-            await _unitOfWork.Order.SaveChangesAsync(ct);
-
-            await NotifyAdminsAsync(order);
-
             await _unitOfWork.Cart.RemoveCartAsync(cart, ct);
-            await _unitOfWork.Cart.SaveChangesAsync(ct);
+            // One SaveChanges transaction creates the order and consumes the cart.
+            // A concurrent checkout fails the cart delete concurrency check and rolls back.
+            await _unitOfWork.Order.SaveChangesAsync(ct);
+            await NotifyAdminsAsync(order);
 
             if (!string.IsNullOrWhiteSpace(userId))
                 _unitOfWork.Order.InvalidateUserRecentOrders(userId);

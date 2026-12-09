@@ -30,6 +30,7 @@ namespace Menro.Application.Foods.Services.Implementations
                 Name = f.Name,
                 Ingredients = f.Ingredients,
                 BasePrice = f.Price,
+                Addons = f.Addons.Select(a => new PublicFoodAddonDto { Id = a.Id, Name = a.Name, ExtraPrice = a.ExtraPrice }).ToList(),
                 ImageUrl = string.IsNullOrWhiteSpace(f.ImageUrl)
                     ? string.Empty
                     : _mediaStorage.GetUrl(MediaCategory.RestaurantFoodImage, f.ImageUrl, entityId: f.Id.ToString(), variant: MediaVariant.Resized),
@@ -43,6 +44,7 @@ namespace Menro.Application.Foods.Services.Implementations
                 .Select(v => new PublicFoodVariantDto
                 {
                     Id = v.Id,
+                    IsAvailable = v.IsAvailable,
                     Name = v.Name,
                     Price = v.Price,
                     IsDefault = v.IsDefault ?? false,

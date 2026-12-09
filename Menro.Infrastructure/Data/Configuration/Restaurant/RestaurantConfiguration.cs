@@ -50,6 +50,12 @@ namespace Menro.Infrastructure.Data.Configuration
                 .WithMany()
                 .HasForeignKey(x => x.RestaurantCategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasOne(x => x.Theme)
+                .WithMany(x => x.Restaurants)
+                .HasForeignKey(x => x.ThemeId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

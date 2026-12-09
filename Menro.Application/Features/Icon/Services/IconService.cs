@@ -42,7 +42,7 @@ namespace Menro.Application.Features.Icons.Services
                 Id = icon.Id,
                 FileName = icon.FileName,
                 Label = icon.Label,
-                Url = icon.FileName
+                Url = _mediaStorage.GetUrl(MediaCategory.FoodCategoryIcon, icon.FileName)
             };
         }
         public async Task<bool> AddAsync(string label, IFormFile icon)

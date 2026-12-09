@@ -18,12 +18,14 @@
 
     public class CartItemDto
     {
+        public bool IsAvailable { get; set; } = true;
+        public string? ValidationMessage { get; set; }
         public int Id { get; set; }
         public int FoodId { get; set; }
         public string FoodName { get; set; } = "";
         public string? ImageUrl { get; set; }
-        public int VariantId { get; set; }
-        public string VariantName { get; set; } = "";
+        public int? VariantId { get; set; }
+        public string? VariantName { get; set; }
         public bool IsDefaultVariant { get; set; }
         public int Quantity { get; set; }
         public int UnitPrice { get; set; }

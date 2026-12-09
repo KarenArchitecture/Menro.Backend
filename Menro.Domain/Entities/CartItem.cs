@@ -10,8 +10,8 @@
         public int FoodId { get; set; }
         public Food Food { get; set; } = null!;
 
-        public int FoodVariantId { get; set; }
-        public FoodVariant FoodVariant { get; set; } = null!;
+        public int? FoodVariantId { get; set; }
+        public FoodVariant? FoodVariant { get; set; }
 
         public int Quantity { get; set; }
 

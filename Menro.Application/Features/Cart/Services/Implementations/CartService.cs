@@ -1,4 +1,5 @@
-﻿using Menro.Application.Common.Interfaces;
+﻿using Menro.Application.Features.Foods.Helpers;
+using Menro.Application.Common.Interfaces;
 using Menro.Application.Common.Media;
 using Menro.Application.Features.Cart.DTOs;
 using Menro.Application.Features.Cart.Services.Interfaces;
@@ -57,17 +58,26 @@ namespace Menro.Application.Features.Cart.Services.Implementations
 
         public async Task<CartOperationResultDto> SetItemAsync(SetCartItemRequestDto dto, CancellationToken ct = default)
         {
+            if (dto.Quantity == 0)
+            {
+                var current = await GetLiveCartAsync(ct);
+                if (current == null) return new CartOperationResultDto { Cart = new CartDto() };
+                var line = current.Items.FirstOrDefault(i => i.FoodId == dto.FoodId && i.FoodVariantId == dto.VariantId);
+                if (line != null) { current.Items.Remove(line); await _unitOfWork.Cart.RemoveCartItemAsync(line, ct); }
+                if (current.Items.Count == 0) await _unitOfWork.Cart.RemoveCartAsync(current, ct);
+                current.UpdatedAt = DateTime.UtcNow;
+                await _unitOfWork.Cart.SaveChangesAsync(ct);
+                return new CartOperationResultDto { Cart = await MapAsync(current) };
+            }
             var food = await _unitOfWork.Food.GetFoodWithVariantsAsync(dto.FoodId)
                 ?? throw new Exception("غذا یافت نشد.");
 
-            var variant = dto.VariantId.HasValue
-                ? food.Variants.FirstOrDefault(v => v.Id == dto.VariantId.Value && !v.IsDeleted && v.IsAvailable)
-                : food.Variants.Where(v => !v.IsDeleted && v.IsAvailable)
-                    .OrderByDescending(v => v.IsDefault == true)
-                    .FirstOrDefault();
+            var variant = FoodSelection.ResolveVariant(food, dto.VariantId);
+            if (dto.Quantity < 0) throw new InvalidOperationException("تعداد غذا معتبر نیست.");
 
-            if (variant == null)
-                throw new Exception("نوع غذا یافت نشد.");
+                var validAddonIds = FoodSelection.AvailableAddons(food, variant).Select(a => a.Id).ToHashSet();
+                if (dto.Addons.Any(a => a.Quantity <= 0 || !validAddonIds.Contains(a.FoodAddonId)) || dto.Addons.Select(a => a.FoodAddonId).Distinct().Count() != dto.Addons.Count)
+                    throw new InvalidOperationException("مخلفات یا تعداد انتخاب‌شده معتبر نیست.");
 
             var cart = await GetLiveCartAsync(ct);
 
@@ -103,7 +113,7 @@ namespace Menro.Application.Features.Cart.Services.Implementations
                 await _unitOfWork.Cart.AddCartAsync(cart, ct);
             }
 
-            var existingItem = cart.Items.FirstOrDefault(i => i.FoodId == food.Id && i.FoodVariantId == variant.Id);
+            var existingItem = cart.Items.FirstOrDefault(i => i.FoodId == food.Id && i.FoodVariantId == variant?.Id);
 
             if (dto.Quantity <= 0)
             {
@@ -115,7 +125,6 @@ namespace Menro.Application.Features.Cart.Services.Implementations
             }
             else
             {
-                var validAddonIds = variant.Addons.Where(a => !a.IsDeleted).Select(a => a.Id).ToHashSet();
                 var extras = (dto.Addons ?? new())
                     .Where(a => a.Quantity > 0 && validAddonIds.Contains(a.FoodAddonId))
                     .Select(a => new CartItemExtra { FoodAddonId = a.FoodAddonId, Quantity = a.Quantity })
@@ -132,7 +141,7 @@ namespace Menro.Application.Features.Cart.Services.Implementations
                     cart.Items.Add(new CartItem
                     {
                         FoodId = food.Id,
-                        FoodVariantId = variant.Id,
+                        FoodVariantId = variant?.Id,
                         Quantity = dto.Quantity,
                         Extras = extras
                     });
@@ -187,15 +196,27 @@ namespace Menro.Application.Features.Cart.Services.Implementations
             foreach (var item in cart.Items)
             {
                 var food = await _unitOfWork.Food.GetFoodWithVariantsAsync(item.FoodId);
-                var variant = food?.Variants.FirstOrDefault(v => v.Id == item.FoodVariantId);
-                if (food == null || variant == null) continue;
+                FoodVariant? variant = null;
+                string? invalid = null;
+                try
+                {
+                    if (food == null) throw new InvalidOperationException("این غذا دیگر قابل سفارش نیست.");
+                    variant = FoodSelection.ResolveVariant(food, item.FoodVariantId);
+                    foreach (var extra in item.Extras) FoodSelection.RequireAddon(FoodSelection.AvailableAddons(food, variant), extra.FoodAddonId);
+                }
+                catch (InvalidOperationException ex) { invalid = ex.Message; }
+                if (invalid != null)
+                {
+                    dto.Items.Add(new CartItemDto { Id = item.Id, FoodId = item.FoodId, FoodName = item.Food?.Name ?? "غذای ناموجود", VariantId = item.FoodVariantId, VariantName = item.FoodVariant?.Name, Quantity = item.Quantity, IsAvailable = false, ValidationMessage = invalid });
+                    dto.Count += item.Quantity;
+                    continue;
+                }
 
                 var addonDtos = new List<CartItemAddonDto>();
-                int addonsTotal = 0;
 
                 foreach (var extra in item.Extras)
                 {
-                    var addon = variant.Addons.FirstOrDefault(a => a.Id == extra.FoodAddonId);
+                    var addon = FoodSelection.AvailableAddons(food, variant).FirstOrDefault(a => a.Id == extra.FoodAddonId);
                     if (addon == null) continue;
 
                     addonDtos.Add(new CartItemAddonDto
@@ -205,12 +226,12 @@ namespace Menro.Application.Features.Cart.Services.Implementations
                         ExtraPrice = addon.ExtraPrice,
                         Quantity = extra.Quantity
                     });
-                    addonsTotal += addon.ExtraPrice * extra.Quantity;
                 }
 
-                int unitPrice = variant.Price + addonsTotal;
-                int lineTotal = unitPrice * item.Quantity;
-                var availableAddonDtos = variant.Addons
+                int unitPrice = variant?.Price ?? food.Price;
+                int lineTotal = FoodSelection.LineTotal(unitPrice, item.Quantity,
+                    addonDtos.Select(addon => (addon.ExtraPrice, addon.Quantity)));
+                var availableAddonDtos = FoodSelection.AvailableAddons(food, variant)
                     .Where(a => !a.IsDeleted)
                     .Select(a => new CartItemAddonDto
                     {
@@ -229,9 +250,9 @@ namespace Menro.Application.Features.Cart.Services.Implementations
                     ImageUrl = string.IsNullOrWhiteSpace(food.ImageUrl)
                         ? null
                         : _mediaStorage.GetUrl(MediaCategory.RestaurantFoodImage, food.ImageUrl, food.Id.ToString(), MediaVariant.Resized),
-                    VariantId = variant.Id,
-                    VariantName = variant.Name,
-                    IsDefaultVariant = variant.IsDefault == true,
+                    VariantId = variant?.Id,
+                    VariantName = variant?.Name,
+                    IsDefaultVariant = variant?.IsDefault == true || variant == null,
                     Quantity = item.Quantity,
                     UnitPrice = unitPrice,
                     LineTotal = lineTotal,
@@ -241,7 +262,7 @@ namespace Menro.Application.Features.Cart.Services.Implementations
                     Voters = food.VotersCount,
                 });
 
-                dto.Total += lineTotal;
+                dto.Total = checked(dto.Total + lineTotal);
                 dto.Count += item.Quantity;
             }
 
@@ -280,14 +301,16 @@ namespace Menro.Application.Features.Cart.Services.Implementations
                     var existing = userCart.Items.FirstOrDefault(i => i.FoodId == gi.FoodId && i.FoodVariantId == gi.FoodVariantId);
                     if (existing != null)
                     {
-                        existing.Quantity += gi.Quantity;
-                        foreach (var ge in gi.Extras)
+                        // Keep the signed-in selection when customizations differ.
+                        var sameExtras = existing.Extras.OrderBy(e => e.FoodAddonId).Select(e => (e.FoodAddonId, e.Quantity))
+                            .SequenceEqual(gi.Extras.OrderBy(e => e.FoodAddonId).Select(e => (e.FoodAddonId, e.Quantity)));
+                        if (sameExtras)
                         {
-                            var existingExtra = existing.Extras.FirstOrDefault(e => e.FoodAddonId == ge.FoodAddonId);
-                            if (existingExtra != null)
-                                existingExtra.Quantity = Math.Max(existingExtra.Quantity, ge.Quantity);
-                            else
-                                existing.Extras.Add(new CartItemExtra { FoodAddonId = ge.FoodAddonId, Quantity = ge.Quantity });
+                            existing.Quantity = checked(existing.Quantity + gi.Quantity);
+                            // Matching selections also contribute their independently selected extras.
+                            var guestExtras = gi.Extras.ToDictionary(extra => extra.FoodAddonId);
+                            foreach (var extra in existing.Extras)
+                                extra.Quantity = checked(extra.Quantity + guestExtras[extra.FoodAddonId].Quantity);
                         }
                     }
                     else

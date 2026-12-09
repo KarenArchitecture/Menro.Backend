@@ -168,7 +168,9 @@ namespace Menro.Infrastructure.Repositories
             var restaurant = await _context.Restaurants
                 .AsNoTracking()
                 .Include(r => r.Ratings)
-                .Include(r => r.Discounts)   // ✅ FIX ADDED
+                .Include(r => r.Discounts)
+                .Include(r => r.Theme)
+                .Include(r => r.Tables)
                 .FirstOrDefaultAsync(r =>
                     r.Slug == slug &&
                     r.IsActive &&

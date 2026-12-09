@@ -1,4 +1,4 @@
-﻿namespace Menro.Application.Features.Restaurants.DTOs
+namespace Menro.Application.Features.Restaurants.DTOs
 {
     public class RestaurantBannerDto
     {
@@ -8,8 +8,7 @@
         public double AverageRating { get; set; }
         public int VotersCount { get; set; }
         public int TableCount { get; set; }
-        public string? ThemeId { get; set; }
+        public int? ThemeId { get; set; }
+        public RestaurantThemeDto? Theme { get; set; }
     }
 }
-
-
