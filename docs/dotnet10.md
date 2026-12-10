@@ -5,7 +5,7 @@ Install a serviced .NET 10 SDK for development. For an IIS deployment, install t
 From the repository root:
 
     dotnet tool restore
-    dotnet test Menro.sln -c Release
+    dotnet test tests/Menro.Food.Tests/Menro.Food.Tests.csproj -c Release
     dotnet publish Menro.Web/Menro.Web.csproj -c Release
     dotnet list Menro.sln package --vulnerable --include-transitive
 
