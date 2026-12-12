@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Menro.Web.Controllers.Ads
 {
@@ -23,9 +24,35 @@ namespace Menro.Web.Controllers.Ads
             _dataProtection = dataProtection;
         }
 
-        private ITimeLimitedDataProtector ImpressionProtector(int adId, string userId) =>
+        private const string GuestVisitorCookie = "mnr_ad_vid";
+
+        private ITimeLimitedDataProtector ImpressionProtector(int adId, string visitorKey) =>
             _dataProtection.CreateProtector("Menro.AdImpression.v1", adId.ToString(
-                System.Globalization.CultureInfo.InvariantCulture), userId).ToTimeLimitedDataProtector();
+                System.Globalization.CultureInfo.InvariantCulture), visitorKey).ToTimeLimitedDataProtector();
+
+        private string ResolveVisitorKey()
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (User.Identity?.IsAuthenticated == true && !string.IsNullOrWhiteSpace(userId))
+                return $"account:{userId}";
+
+            if (!Request.Cookies.TryGetValue(GuestVisitorCookie, out var visitorId) ||
+                !Guid.TryParseExact(visitorId, "N", out _))
+            {
+                visitorId = Guid.NewGuid().ToString("N");
+                Response.Cookies.Append(GuestVisitorCookie, visitorId, new CookieOptions
+                {
+                    HttpOnly = true,
+                    Secure = Request.IsHttps,
+                    SameSite = SameSiteMode.Lax,
+                    IsEssential = true,
+                    Path = "/",
+                    Expires = DateTimeOffset.UtcNow.AddDays(365)
+                });
+            }
+
+            return $"guest:{visitorId}";
+        }
 
         // Carousel data (row-based)
         // GET: /api/public/restaurant/featured?take=10
@@ -52,38 +79,37 @@ namespace Menro.Web.Controllers.Ads
             var ad = await _service.GetRandomBannerAsync(excludeAdIds);
             if (ad == null) return NoContent();
 
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (User.Identity?.IsAuthenticated == true && !string.IsNullOrWhiteSpace(userId)
-                && ad.CountsImpressions)
+            var visitorKey = ResolveVisitorKey();
+            if (ad.CountsImpressions)
             {
-                ad.ImpressionToken = ImpressionProtector(ad.AdId, userId)
+                ad.ImpressionToken = ImpressionProtector(ad.AdId, visitorKey)
                     .Protect("served", TimeSpan.FromHours(2));
             }
 
             return Ok(ad);
         }
 
-        [Authorize]
+        [AllowAnonymous]
+        [EnableRateLimiting("ad-impressions")]
         [HttpPost("ad-banner/{adId:int}/impression")]
         public async Task<IActionResult> Impression(
             [FromRoute] int adId, [FromBody] ImpressionRequest request, CancellationToken ct)
         {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrWhiteSpace(userId)) return Forbid();
-
             if (adId <= 0 || string.IsNullOrWhiteSpace(request.Token) || request.Token.Length > 512)
                 return BadRequest();
 
+            var visitorKey = ResolveVisitorKey();
+
             try
             {
-                ImpressionProtector(adId, userId).Unprotect(request.Token);
+                ImpressionProtector(adId, visitorKey).Unprotect(request.Token);
             }
             catch (Exception exception) when (exception is CryptographicException or FormatException)
             {
                 return BadRequest();
             }
 
-            await _service.TrackBannerImpressionAsync(adId, userId, ct);
+            await _service.TrackBannerImpressionAsync(adId, visitorKey, ct);
             return NoContent();
         }
 
