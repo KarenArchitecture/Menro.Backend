@@ -10,3 +10,19 @@ From the repository root:
     dotnet list Menro.sln package --vulnerable --include-transitive
 
 No schema migration is included in this upgrade. Before deploying, start the application against a restored staging copy of the existing SQL Server database with the deployment's migration files. Check startup and seeding logs, sign in, place an order, verify the Redis-backed hub when enabled, and verify existing media URLs. The automated host test replaces database initialization and does not send SMS or charge a payment provider.
+
+## Billable banner impressions
+
+Run [the additive SQL script](sql/restaurant-ad-impressions.sql) against an existing
+Menro database before releasing the API. If you manage schema through local EF
+migrations, apply the local migration that creates this table instead. Keep the
+SQL and EF schema changes on separate deployment paths so the table is created once.
+Deploy the backend before the frontend.
+
+The API issues a short-lived token for an authenticated account when serving a
+per-view banner. SQL Server records at most one billable view per account and
+campaign in any rolling 24-hour period. Guest views are not billable. The browser
+provides the visibility signal, so the token verifies delivery, not human attention.
+
+For multiple API replicas, share the ASP.NET Core Data Protection key ring and
+application discriminator so any replica can validate tokens issued by another.

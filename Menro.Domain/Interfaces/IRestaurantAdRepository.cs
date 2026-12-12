@@ -18,6 +18,8 @@ namespace Menro.Domain.Interfaces
         // Public Face (independent billing rows)
         // -----------------------------
 
+        Task TryRecordBannerImpressionAsync(int adId, string userId, CancellationToken ct);
+
         Task<bool> TryConsumeUnitsAsync(int adId, int amount, AdBillingType expectedBillingType, DateTime nowUtc);
 
         Task<List<RestaurantAd>> GetActiveApprovedAdsAsync(AdPlacementType placementType, DateTime nowUtc);

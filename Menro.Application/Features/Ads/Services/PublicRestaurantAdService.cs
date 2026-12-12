@@ -69,6 +69,7 @@ namespace Menro.Application.Features.Ads.Services
             return new RestaurantAdBannerDto
             {
                 AdId = ad.Id,
+                CountsImpressions = ad.BillingType == AdBillingType.PerView,
                 RestaurantId = ad.RestaurantId,
                 RestaurantName = ad.Restaurant.Name,
                 Slug = ad.Restaurant.Slug,
@@ -81,13 +82,8 @@ namespace Menro.Application.Features.Ads.Services
         // -----------------------------
         // Tracking (AdId only)
         // -----------------------------
-        public async Task TrackBannerImpressionAsync(int adId)
-        {
-            var now = DateTime.UtcNow;
-
-            // Only consumes if that row is PerView; otherwise it's a no-op (expected).
-            await _adsRepository.TryConsumeUnitsAsync(adId, 1, AdBillingType.PerView, now);
-        }
+        public Task TrackBannerImpressionAsync(int adId, string userId, CancellationToken ct)
+            => _adsRepository.TryRecordBannerImpressionAsync(adId, userId, ct);
 
         public async Task TrackBannerClickAsync(int adId)
         {

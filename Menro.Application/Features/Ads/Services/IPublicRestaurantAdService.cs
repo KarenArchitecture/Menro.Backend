@@ -12,7 +12,7 @@ namespace Menro.Application.Features.Ads.Services
         Task<RestaurantAdBannerDto?> GetRandomBannerAsync(IReadOnlyCollection<int>? excludeAdIds);
 
         // Tracking (AdId only)
-        Task TrackBannerImpressionAsync(int adId);
+        Task TrackBannerImpressionAsync(int adId, string userId, CancellationToken ct);
         Task TrackBannerClickAsync(int adId);
         Task TrackCarouselClickAsync(int adId);
     }

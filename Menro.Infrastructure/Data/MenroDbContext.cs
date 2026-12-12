@@ -157,6 +157,14 @@ namespace Menro.Infrastructure.Data
 
         private void ConfigureRelations(ModelBuilder modelBuilder)
         {
+            modelBuilder.Entity<RestaurantAdImpression>(entity =>
+            {
+                entity.ToTable("RestaurantAdImpressions");
+                entity.HasKey(x => new { x.AdId, x.AccountKey });
+                entity.Property(x => x.AccountKey).HasMaxLength(64).IsUnicode(false);
+                entity.HasOne<RestaurantAd>().WithMany().HasForeignKey(x => x.AdId);
+            });
+
             modelBuilder.Entity<FoodAddon>().HasOne(a => a.Food).WithMany(f => f.Addons)
                 .HasForeignKey(a => a.FoodId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<FoodAddon>().HasOne(a => a.FoodVariant).WithMany(v => v.Addons)

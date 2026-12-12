@@ -4,6 +4,9 @@
     {
         // Identity (RestaurantAds row)
         public int AdId { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool CountsImpressions { get; set; }
+        public string? ImpressionToken { get; set; }
 
         // UI
         public int RestaurantId { get; set; }

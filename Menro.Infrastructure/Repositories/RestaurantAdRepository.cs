@@ -104,6 +104,49 @@ namespace Menro.Infrastructure.Repositories
         private static bool IgnoreEndDate(AdPlacementType placementType)
     => placementType == AdPlacementType.FullscreenBanner;
 
+        public async Task TryRecordBannerImpressionAsync(int adId, string userId, CancellationToken ct)
+        {
+            var accountKey = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(userId)));
+            var strategy = _context.Database.CreateExecutionStrategy();
+
+            await strategy.ExecuteAsync(async _ =>
+            {
+                await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+                var now = DateTime.UtcNow;
+
+                // The conditional update locks the campaign row until the impression is committed.
+                var updated = await _context.RestaurantAds
+                    .Where(ad => ad.Id == adId &&
+                        ad.PlacementType == AdPlacementType.FullscreenBanner &&
+                        ad.BillingType == AdBillingType.PerView &&
+                        ad.Status == AdStatus.Approved && ad.StartDate <= now &&
+                        ad.ConsumedUnits < ad.PurchasedUnits)
+                    .ExecuteUpdateAsync(s => s.SetProperty(ad => ad.ConsumedUnits,
+                        ad => ad.ConsumedUnits + 1), ct);
+                if (updated == 0) return;
+
+                var impressions = _context.Set<RestaurantAdImpression>()
+                    .Where(x => x.AdId == adId && x.AccountKey == accountKey);
+                var lastCounted = await impressions.Select(x => (DateTime?)x.LastCountedUtc)
+                    .SingleOrDefaultAsync(ct);
+                if (lastCounted > now.AddHours(-24)) return;
+
+                if (lastCounted.HasValue)
+                {
+                    await impressions.ExecuteUpdateAsync(s =>
+                        s.SetProperty(x => x.LastCountedUtc, now), ct);
+                }
+                else
+                {
+                    await _context.Database.ExecuteSqlInterpolatedAsync(
+                        $"INSERT INTO [dbo].[RestaurantAdImpressions] ([AdId], [AccountKey], [LastCountedUtc]) VALUES ({adId}, {accountKey}, {now})", ct);
+                }
+
+                await transaction.CommitAsync(ct);
+            }, ct);
+        }
+
         public async Task<bool> TryConsumeUnitsAsync(
             int adId,
             int amount,
