@@ -33,8 +33,10 @@ public class ApiStartupTests
         Assert.Equal("Healthy", health.RootElement.GetProperty("status").GetString());
         using var admin = await client.GetAsync("/api/admin/adSettings");
         Assert.Equal(HttpStatusCode.Unauthorized, admin.StatusCode);
-        using var impression = await client.PostAsync("/api/public/restaurant/ad-banner/12/impression", null);
-        Assert.Equal(HttpStatusCode.Unauthorized, impression.StatusCode);
+        using var impression = await client.PostAsync(
+            "/api/public/restaurant/ad-banner/12/impression",
+            new StringContent("{\"token\":\"invalid\"}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, impression.StatusCode);
         using var spec = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"));
         Assert.True(spec.RootElement.GetProperty("paths").EnumerateObject().Any());
         using var hub = await client.PostAsync("/hubs/music/negotiate?negotiateVersion=1", null);

@@ -29,6 +29,8 @@ using Menro.Web.Hubs.SignalR;
 using Microsoft.AspNetCore.SignalR;
 using Menro.Application.Common.Implementations;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using Menro.Application.Common.Media;
 using Menro.Application.Features.Restaurants.Options;
 
@@ -363,6 +365,21 @@ builder.Services.AddCors(options =>
     });
 });
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("ad-impressions", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+});
+
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICartIdentityAccessor, CartIdentityAccessor>();
@@ -401,6 +418,7 @@ else
 app.UseErrorHandlingMiddleware();
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseCors("AllowReactClient");
 
 app.UseStaticFiles();

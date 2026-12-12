@@ -2,7 +2,7 @@ name: Menro backend CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, 14050921-ad_upgrade]
   pull_request:
     branches: [master]
   workflow_dispatch:

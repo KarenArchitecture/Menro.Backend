@@ -19,10 +19,13 @@ migrations, apply the local migration that creates this table instead. Keep the
 SQL and EF schema changes on separate deployment paths so the table is created once.
 Deploy the backend before the frontend.
 
-The API issues a short-lived token for an authenticated account when serving a
-per-view banner. SQL Server records at most one billable view per account and
-campaign in any rolling 24-hour period. Guest views are not billable. The browser
-provides the visibility signal, so the token verifies delivery, not human attention.
+The API issues a short-lived token when serving a per-view banner. The token is
+bound to the authenticated account or a server-issued, HttpOnly guest cookie.
+SQL Server records at most one billable view per visitor identity and campaign in
+any rolling 24-hour period. The browser provides the visibility signal, so the
+token verifies delivery, not human attention. Clearing a guest cookie creates a
+new anonymous identity. A per-IP endpoint limit slows automated refresh loops,
+but shared IPs are not used as a unique visitor key.
 
 For multiple API replicas, share the ASP.NET Core Data Protection key ring and
 application discriminator so any replica can validate tokens issued by another.
